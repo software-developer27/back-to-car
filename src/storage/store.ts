@@ -1,0 +1,198 @@
+// The only code that touches browser storage (ENGINE_PATTERNS §2, PROTOCOL_SPEC section 6).
+// IndexedDB database `back-to-car`, version 1: stores spots, settings, meta.
+import { openDB, type IDBPDatabase } from 'idb';
+import type { Settings, Spot } from '../engine/types';
+import { defaultSettings } from '../engine/types';
+import { normaliseSettings, normaliseSpot } from '../engine/backup';
+import { isoLocal } from '../engine/format';
+
+export const DB_NAME = 'back-to-car';
+export const DB_VERSION = 1;
+export const SCHEMA_VERSION = 1;
+export const COLOURS_KEY = 'back-to-car-colours';
+
+export interface Loaded {
+  spots: Spot[];
+  settings: Settings;
+}
+
+/** Thrown when saved data cannot be opened or a record fails the check (R42). */
+export class RecoveryNeeded extends Error {
+  constructor(
+    message: string,
+    readonly raw: unknown,
+  ) {
+    super(message);
+  }
+}
+
+export interface Store {
+  load(): Promise<Loaded>;
+  putSpot(s: Spot): Promise<void>;
+  deleteSpot(id: string): Promise<void>;
+  putSettings(s: Settings): Promise<void>;
+  replaceAll(spots: Spot[], settings: Settings): Promise<void>;
+  /** Merge writes spots only; settings stay. */
+  putSpots(spots: Spot[]): Promise<void>;
+  reset(): Promise<void>;
+  rawDump(): Promise<unknown>;
+}
+
+/** Mirror of the colour choice, read before the database opens (section 6). */
+export function mirrorColours(c: Settings['colours'] | null): void {
+  try {
+    if (c === null || c === 'system') localStorage.removeItem(COLOURS_KEY);
+    else localStorage.setItem(COLOURS_KEY, c);
+  } catch {
+    /* storage may be blocked; the theme then follows the phone */
+  }
+}
+
+export class IdbStore implements Store {
+  private db: IDBPDatabase | null = null;
+
+  private async open(): Promise<IDBPDatabase> {
+    if (this.db) return this.db;
+    const self = this;
+    this.db = await openDB(DB_NAME, DB_VERSION, {
+      upgrade(db, oldVersion) {
+        // Version 1. Later versions add their own steps here, keyed on oldVersion.
+        if (oldVersion < 1) {
+          const spots = db.createObjectStore('spots', { keyPath: 'id' });
+          spots.createIndex('status', 'status');
+          spots.createIndex('savedAt', 'savedAt');
+          db.createObjectStore('settings');
+          db.createObjectStore('meta');
+        }
+      },
+      blocked() {
+        /* another tab holds an old version; it will close on reload */
+      },
+      blocking() {
+        // Another tab upgrades or deletes the database: let it.
+        self.db?.close();
+        self.db = null;
+      },
+    });
+    return this.db;
+  }
+
+  async load(): Promise<Loaded> {
+    let db: IDBPDatabase;
+    try {
+      db = await this.open();
+    } catch (e) {
+      throw new RecoveryNeeded(`open failed: ${String(e)}`, { error: String(e) });
+    }
+    const rawSpots: unknown[] = await db.getAll('spots');
+    const rawSettings: unknown = await db.get('settings', 'settings');
+    const meta: unknown = await db.get('meta', 'meta');
+    const spots: Spot[] = [];
+    for (const r of rawSpots) {
+      const s = normaliseSpot(r);
+      if (!s) throw new RecoveryNeeded('a spot failed the check', { spots: rawSpots, settings: rawSettings, meta });
+      spots.push(s);
+    }
+    const now = isoLocal(Date.now());
+    if (!meta) await db.put('meta', { schemaVersion: SCHEMA_VERSION, createdAt: now }, 'meta');
+    else if (typeof meta === 'object' && (meta as { schemaVersion?: number }).schemaVersion! > SCHEMA_VERSION) {
+      throw new RecoveryNeeded('data from a newer version', { spots: rawSpots, settings: rawSettings, meta });
+    }
+    const settings = rawSettings ? normaliseSettings(rawSettings, now) : defaultSettings(now);
+    return { spots, settings };
+  }
+
+  async putSpot(s: Spot): Promise<void> {
+    await (await this.open()).put('spots', s);
+  }
+  async deleteSpot(id: string): Promise<void> {
+    await (await this.open()).delete('spots', id);
+  }
+  async putSettings(s: Settings): Promise<void> {
+    await (await this.open()).put('settings', s, 'settings');
+    mirrorColours(s.colours);
+  }
+  async putSpots(spots: Spot[]): Promise<void> {
+    const db = await this.open();
+    const tx = db.transaction('spots', 'readwrite');
+    for (const s of spots) await tx.store.put(s);
+    await tx.done;
+  }
+  async replaceAll(spots: Spot[], settings: Settings): Promise<void> {
+    const db = await this.open();
+    const tx = db.transaction(['spots', 'settings'], 'readwrite');
+    await tx.objectStore('spots').clear();
+    for (const s of spots) await tx.objectStore('spots').put(s);
+    await tx.objectStore('settings').put(settings, 'settings');
+    await tx.done;
+    mirrorColours(settings.colours);
+  }
+  async reset(): Promise<void> {
+    try {
+      const db = await this.open();
+      const tx = db.transaction(['spots', 'settings', 'meta'], 'readwrite');
+      await Promise.all([tx.objectStore('spots').clear(), tx.objectStore('settings').clear(), tx.objectStore('meta').clear()]);
+      await tx.done;
+    } catch {
+      // The database itself is broken: delete it.
+      this.db?.close();
+      this.db = null;
+      await new Promise<void>((res) => {
+        const r = indexedDB.deleteDatabase(DB_NAME);
+        r.onsuccess = r.onerror = r.onblocked = () => res();
+      });
+    }
+    mirrorColours(null);
+  }
+  async rawDump(): Promise<unknown> {
+    try {
+      const db = await this.open();
+      return {
+        spots: await db.getAll('spots'),
+        settings: await db.get('settings', 'settings'),
+        meta: await db.get('meta', 'meta'),
+      };
+    } catch (e) {
+      return { error: String(e) };
+    }
+  }
+}
+
+/** In-memory store for preview mode and tests. */
+export class MemoryStore implements Store {
+  spots = new Map<string, Spot>();
+  settings: Settings | null = null;
+  failLoad: unknown = null;
+  constructor(spots: Spot[] = [], settings: Settings | null = null) {
+    for (const s of spots) this.spots.set(s.id, { ...s });
+    this.settings = settings;
+  }
+  async load(): Promise<Loaded> {
+    if (this.failLoad) throw new RecoveryNeeded('preview: damaged data', this.failLoad);
+    return { spots: [...this.spots.values()].map((s) => ({ ...s })), settings: this.settings ?? defaultSettings(isoLocal(Date.now())) };
+  }
+  async putSpot(s: Spot) {
+    this.spots.set(s.id, { ...s });
+  }
+  async deleteSpot(id: string) {
+    this.spots.delete(id);
+  }
+  async putSettings(s: Settings) {
+    this.settings = s;
+  }
+  async putSpots(spots: Spot[]) {
+    for (const s of spots) this.spots.set(s.id, { ...s });
+  }
+  async replaceAll(spots: Spot[], settings: Settings) {
+    this.spots = new Map(spots.map((s) => [s.id, { ...s }]));
+    this.settings = settings;
+  }
+  async reset() {
+    this.spots.clear();
+    this.settings = null;
+    this.failLoad = null;
+  }
+  async rawDump() {
+    return this.failLoad ?? { spots: [...this.spots.values()], settings: this.settings };
+  }
+}

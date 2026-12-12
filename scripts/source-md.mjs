@@ -1,0 +1,42 @@
+// Writes <slug>-app_SOURCE.md: every source file in one Markdown document, for a reviewer.
+//   node scripts/source-md.mjs [output path]
+import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { join, relative, extname } from 'node:path';
+
+const root = fileURLToPath(new URL('..', import.meta.url));
+const out = process.argv[2] ?? join(root, 'back-to-car-app_SOURCE.md');
+const SKIP_DIRS = new Set(['node_modules', 'dist', 'dist-store', 'shots', '.git', 'test-results']);
+const SKIP_FILES = new Set(['package-lock.json']);
+const LEFT_OUT = {
+  'docs/CONTENT.md': 'step 04 output, unchanged copy',
+  'docs/PROTOCOL_SPEC.md': 'step 04 output, unchanged copy',
+  'tests/fixtures/WMM2025_TestValues.txt': "NOAA's test values, unchanged (100 lines of numbers)",
+  'tests/fixtures/WMM2025_report_testvalues.txt': 'test values from the WMM2025 technical report (12 lines)',
+};
+const LANG = { '.ts': 'ts', '.tsx': 'tsx', '.mjs': 'js', '.js': 'js', '.json': 'json', '.css': 'css', '.html': 'html', '.svg': 'xml', '.md': 'markdown', '.COF': 'text', '': 'text' };
+
+function walk(dir, acc = []) {
+  for (const name of readdirSync(dir).sort()) {
+    const p = join(dir, name);
+    if (statSync(p).isDirectory()) {
+      if (!SKIP_DIRS.has(name)) walk(p, acc);
+    } else acc.push(relative(root, p).split('\\').join('/'));
+  }
+  return acc;
+}
+const all = walk(root).filter((f) => !SKIP_FILES.has(f) && !f.endsWith('_SOURCE.md') && !f.endsWith('.zip'));
+const binary = all.filter((f) => /\.(png|ico|webp|jpg)$/i.test(f));
+const text = all.filter((f) => !binary.includes(f) && !(f in LEFT_OUT));
+
+let md = `Project: back-to-car | Step: 05 | Date: 2026-12-12 | Model: Claude Opus 5.5\n\n# Back to Car: all source in one file\n\n`;
+md += `For a reviewer. ${text.length} text files below, in folder order. Not included: \`node_modules\`, builds, \`package-lock.json\`; images (${binary.join(', ')}); `;
+md += Object.entries(LEFT_OUT).map(([f, why]) => `\`${f}\` (${why})`).join('; ') + '.\n\n## Files\n\n';
+md += text.map((f) => `- \`${f}\``).join('\n') + '\n';
+for (const f of text) {
+  const body = readFileSync(join(root, f), 'utf8');
+  const fence = body.includes('```') ? '````' : '```';
+  md += `\n## ${f}\n\n${fence}${LANG[extname(f)] ?? 'text'}\n${body.replace(/\s+$/, '')}\n${fence}\n`;
+}
+writeFileSync(out, md);
+console.log(`${out}: ${text.length} files, ${(md.length / 1024).toFixed(0)} KB`);

@@ -1,0 +1,47 @@
+{
+  "name": "back-to-car-app",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Save where you parked, then follow the arrow back. Works offline.",
+  "type": "module",
+  "engines": {
+    "node": ">=20.19.0"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "build:store": "vite build --mode store",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json",
+    "test": "node scripts/run-tests.mjs",
+    "check": "npm run typecheck && npm run test && npm run build && node scripts/check-dist.mjs && npm run check:store",
+    "check:store": "npm run build:store && node scripts/check-dist.mjs --store",
+    "shots": "node scripts/shots.mjs",
+    "icons": "node scripts/make-icons.mjs",
+    "content-diff": "node --import tsx scripts/content-diff.mjs",
+    "walkthrough": "node scripts/walkthrough.mjs",
+    "source": "node scripts/source-md.mjs"
+  },
+  "dependencies": {
+    "idb": "^8.0.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router-dom": "^7.18.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^5.2.0",
+    "autoprefixer": "^10.7.1",
+    "fake-indexeddb": "^6.2.9",
+    "playwright": "^1.63.0",
+    "postcss": "^8.5.35",
+    "tailwindcss": "^3.4.19",
+    "tsx": "^4.23.15",
+    "typescript": "~5.9.3",
+    "vite": "^7.3.8",
+    "vite-plugin-pwa": "^2.0.0",
+    "workbox-window": "^7.4.1"
+  }
+}
