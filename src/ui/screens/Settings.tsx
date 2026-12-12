@@ -9,7 +9,8 @@ import type { LeadMin } from '../../engine/types';
 import { fmtDateLong, parseIso } from '../../engine/format';
 import { ChoiceRow, LinkRow, Page, Row, Section, Toggle } from '../components/Page';
 import { Button } from '../components/Button';
-import { ConfirmDialog, useBackClose } from '../components/Sheet';
+import { ConfirmDialog } from '../components/Sheet';
+import { useOverlay } from '../overlays';
 
 export function SettingsScreen() {
   const rt = useRt();
@@ -97,7 +98,7 @@ export function SettingsScreen() {
       <Section title={t('settings.help')}>
         <LinkRow label={t('settings.tips')} onClick={() => nav('/tips')} />
         <LinkRow label={t('settings.about')} onClick={() => nav('/about')} />
-        {rt.installPrompt && <LinkRow label={t('settings.install')} desc={t('settings.install.desc')} onClick={() => void rt.installPrompt?.prompt()} />}
+        {rt.installPrompt && <LinkRow label={t('settings.install')} desc={t('settings.install.desc')} onClick={() => void rt.install()} />}
         {rt.updateReady && (
           <Row>
             <span>{t('settings.update')}</span>
@@ -215,22 +216,19 @@ function ImportDialog({
   onMerge: () => void;
   onReplace: () => void;
 }) {
-  useBackClose(!!backup, onCancel);
+  const ref = useOverlay(!!backup, onCancel);
   if (!backup) return null;
   const exported = parseIso(backup.exportedAt);
   void currentCount;
+  const n = backup.spots.length;
+  const active = backup.spots.filter((s) => s.status === 'active').length;
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center p-5" role="dialog" aria-modal="true" aria-label={t('import.title')}>
-      <div className="absolute inset-0 bg-black/50" />
-      <div className="relative flex w-full max-w-[420px] flex-col gap-4 rounded-3xl bg-paper p-5 shadow-xl">
+    <div className="fixed inset-0 z-40 flex items-center justify-center p-5">
+      <div className="absolute inset-0 bg-black/50" onClick={onCancel} />
+      <div ref={ref} role="dialog" aria-modal="true" aria-label={t('import.title')} tabIndex={-1} className="relative flex w-full max-w-[420px] flex-col gap-4 rounded-3xl bg-paper p-5 shadow-xl outline-none">
         <h2 className="text-xl font-semibold">{t('import.title')}</h2>
-        <p>
-          {t('import.summary', {
-            n: backup.spots.length,
-            active: backup.spots.filter((s) => s.status === 'active').length,
-            dateLong: exported !== null ? fmtDateLong(exported) : '—',
-          })}
-        </p>
+        {/* 5.11 revision 2: a missing or invalid exportedAt gives the summary without a date */}
+        <p>{exported !== null ? t('import.summary', { n, active, dateLong: fmtDateLong(exported) }) : t('import.summaryNoDate', { n, active })}</p>
         <div className="flex flex-col gap-2">
           <Button variant="secondary" onClick={onReplace}>
             {t('import.replace')}

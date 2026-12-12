@@ -25,6 +25,7 @@ export interface SimConfig {
   heading: number; // magnetic heading of the simulated phone
   geoPermission: GeoPerm;
   needsSensorPermission?: boolean;
+  sensorAnswer?: 'granted' | 'denied';
   wake: 'ok' | 'refused';
   canVibrate?: boolean;
   touched?: boolean;
@@ -100,8 +101,9 @@ export class SimSensors implements SensorHub {
   }
   onWakeReleased(): void {}
   vibrate(): void {}
-  async requestSensorPermission(): Promise<void> {
+  async requestSensorPermission(): Promise<'granted' | 'denied' | 'unknown'> {
     this.cfg.needsSensorPermission = false;
+    return this.cfg.sensorAnswer ?? 'granted';
   }
   async persist(): Promise<boolean> {
     return true;

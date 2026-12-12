@@ -8,6 +8,7 @@ import { parkedMinutes } from '../../engine/csv';
 import { Page } from '../components/Page';
 import { Button } from '../components/Button';
 import { ChevronIcon } from '../components/Icons';
+import { useBack } from '../overlays';
 
 function marks(s: Spot): StringKey[] {
   const m: StringKey[] = [];
@@ -75,7 +76,7 @@ export function HistoryScreen() {
 
 export function HistoryDetail() {
   const rt = useRt();
-  const nav = useNavigate();
+  const goBack = useBack('/history');
   const { id } = useParams();
   const s = rt.spots.find((x) => x.id === id);
   if (!s) {
@@ -136,7 +137,7 @@ export function HistoryDetail() {
           className="!border-warn !text-warn"
           onClick={async () => {
             await rt.deleteHistory(s.id);
-            nav('/history');
+            if (!rt.spots.some((x) => x.id === s.id)) goBack(); // only when the delete succeeded (5.8)
           }}
         >
           {t('history.detail.delete')}

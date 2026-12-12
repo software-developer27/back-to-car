@@ -1,12 +1,13 @@
-// Meter chips, pill, sheet and the Other dialog (R32–R35).
+// Meter chips, pill, sheet and the Other dialog (R32–R35, revision 2).
 import { useState } from 'react';
 import { tu as t } from '../../data/content';
 import { useRt } from '../../state/context';
 import { endFromMinutes, parseOther } from '../../engine/meter';
 import { fmtTime } from '../../engine/format';
+import { useOverlay } from '../overlays';
 import { Button } from './Button';
 import { ClockIcon } from './Icons';
-import { Sheet, useBackClose } from './Sheet';
+import { Sheet } from './Sheet';
 
 const CHIPS = [
   { min: 30, key: 'meter.chip.30' },
@@ -14,16 +15,10 @@ const CHIPS = [
   { min: 120, key: 'meter.chip.120' },
 ] as const;
 
-function Chip({ label, onClick, active = false }: { label: string; onClick: () => void; active?: boolean }) {
+/** A chip sets the meter (an action, not a toggle, so no pressed state). */
+function Chip({ label, onClick }: { label: string; onClick: () => void }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={active}
-      className={`min-h-[48px] min-w-[64px] rounded-full border-2 px-4 text-[17px] font-semibold ${
-        active ? 'border-accent bg-accent text-on-accent' : 'border-edge text-ink active:bg-accent-soft'
-      }`}
-    >
+    <button type="button" onClick={onClick} className="min-h-[48px] min-w-[64px] rounded-full border-2 border-edge px-4 text-[17px] font-semibold text-ink active:bg-accent-soft">
       {label}
     </button>
   );
@@ -50,7 +45,7 @@ export function OtherDialog({ open, onClose }: { open: boolean; onClose: () => v
   const [kind, setKind] = useState<'minutes' | 'end'>('minutes');
   const [value, setValue] = useState('');
   const [error, setError] = useState<string | null>(null);
-  useBackClose(open, onClose);
+  const ref = useOverlay<HTMLFormElement>(open, onClose);
   if (!open) return null;
   const submit = () => {
     const r = parseOther({ kind, value }, rt.clock.now());
@@ -63,17 +58,23 @@ export function OtherDialog({ open, onClose }: { open: boolean; onClose: () => v
     }
   };
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-5" role="dialog" aria-modal="true" aria-label={t('meter.other.title')}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-5">
       <div className="absolute inset-0 bg-black/50" onClick={onClose} />
       <form
-        className="relative flex w-full max-w-[420px] flex-col gap-4 rounded-3xl bg-paper p-5 shadow-xl"
+        ref={ref}
+        role="dialog"
+        aria-modal="true"
+        aria-label={t('meter.other.title')}
+        tabIndex={-1}
+        noValidate // the app's own messages, not the browser's (R32)
+        className="relative flex w-full max-w-[420px] flex-col gap-4 rounded-3xl bg-paper p-5 shadow-xl outline-none"
         onSubmit={(e) => {
           e.preventDefault();
           submit();
         }}
       >
         <h2 className="text-xl font-semibold">{t('meter.other.title')}</h2>
-        <div className="grid grid-cols-2 gap-1 rounded-2xl border border-line p-1" role="radiogroup">
+        <div className="grid grid-cols-2 gap-1 rounded-2xl border border-line p-1" role="radiogroup" aria-label={t('meter.other.title')}>
           {(['minutes', 'end'] as const).map((k) => (
             <button
               key={k}
@@ -82,6 +83,7 @@ export function OtherDialog({ open, onClose }: { open: boolean; onClose: () => v
               aria-checked={kind === k}
               onClick={() => {
                 setKind(k);
+                setValue('');
                 setError(null);
               }}
               className={`min-h-[48px] rounded-xl font-semibold ${kind === k ? 'bg-accent text-on-accent' : 'text-ink'}`}
@@ -94,18 +96,17 @@ export function OtherDialog({ open, onClose }: { open: boolean; onClose: () => v
           <span className="text-muted">{t(kind === 'minutes' ? 'meter.other.minutesLabel' : 'meter.other.endLabel')}</span>
           <input
             autoFocus
-            inputMode={kind === 'minutes' ? 'numeric' : 'text'}
-            type={kind === 'minutes' ? 'number' : 'time'}
-            min={kind === 'minutes' ? 1 : undefined}
-            max={kind === 'minutes' ? 1440 : undefined}
+            inputMode="numeric"
+            type={kind === 'minutes' ? 'text' : 'time'}
             value={value}
             onChange={(e) => setValue(e.target.value)}
             className="tnum min-h-[56px] rounded-xl border-2 border-edge bg-card px-4 text-[22px] text-ink"
             aria-invalid={!!error}
+            aria-describedby={error ? 'meter-other-error' : undefined}
           />
         </label>
         {error && (
-          <p role="alert" className="text-warn">
+          <p id="meter-other-error" role="alert" className="text-warn">
             {error}
           </p>
         )}
@@ -120,23 +121,29 @@ export function OtherDialog({ open, onClose }: { open: boolean; onClose: () => v
   );
 }
 
-/** Countdown, end time and Remind me, or the chips when no meter is set (Car saved, meter sheet). */
+/** Countdown, end time and Remind me; or the chips when no meter is set. The R35 note shows in both cases. */
 export function MeterBlock({ showChipsWhenEmpty = true }: { showChipsWhenEmpty?: boolean }) {
   const rt = useRt();
   const v = rt.engine.meterView();
   if (v.end === null) {
-    return showChipsWhenEmpty ? (
-      <div className="flex flex-col gap-2">
-        <p className="text-muted">{t('saving.meterLabel')}</p>
-        <MeterChips />
-      </div>
-    ) : null;
+    return (
+      <>
+        {v.note && <p role="status">{t(v.note.key, v.note.vars)}</p>}
+        {showChipsWhenEmpty && (
+          <div className="flex flex-col gap-2">
+            <p className="text-muted">{t('saving.meterLabel')}</p>
+            <MeterChips />
+          </div>
+        )}
+      </>
+    );
   }
   return (
     <div className="flex flex-col gap-3 rounded-2xl border border-line bg-card p-4">
-      <div className="flex items-baseline justify-between gap-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <p className={`tnum text-[22px] font-semibold ${v.pill.warn ? 'text-warn' : ''}`}>{t(v.pill.key, v.pill.vars)}</p>
-        <p className="tnum text-muted">{t('meter.ends', { time: fmtTime(v.end) })}</p>
+        {/* R33 revision 2: "Ended" once the meter has ended */}
+        <p className="tnum text-muted">{t(v.ended ? 'meter.ended' : 'meter.ends', { time: fmtTime(v.end) })}</p>
       </div>
       {v.remind === 'button' && (
         <Button variant="secondary" onClick={() => rt.send('remind')}>
@@ -145,7 +152,7 @@ export function MeterBlock({ showChipsWhenEmpty = true }: { showChipsWhenEmpty?:
       )}
       {v.remind === 'made' && <p className="text-muted">{t('meter.remind.made', { time: fmtTime(v.end) })}</p>}
       {v.remind === 'tooLate' && <p className="text-muted">{t('meter.remind.tooLate')}</p>}
-      {v.note && <p>{t(v.note.key, v.note.vars)}</p>}
+      {v.note && <p role="status">{t(v.note.key, v.note.vars)}</p>}
     </div>
   );
 }
@@ -168,6 +175,7 @@ export function MeterPill({ onOpen }: { onOpen: () => void }) {
   );
 }
 
+/** Meter sheet, from the pill on Find and on Car saved (R32 revision 2): chips, Other, No meter, Remind me. */
 export function MeterSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   return (
     <Sheet open={open} title={t('meter.sheet.title')} closeLabel="menu.close" onClose={onClose}>

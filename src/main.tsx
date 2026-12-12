@@ -6,7 +6,7 @@ import { AppRuntime } from './state/runtime';
 import { RuntimeProvider, STORE_BUILD } from './state/context';
 import { IdbStore } from './storage/store';
 import { RealSensors } from './sensors/real';
-import { declinationAt } from './data/wmmModel';
+import { declinationAt, wmmOutdated } from './data/wmmModel';
 
 async function boot() {
   const params = new URLSearchParams(location.search);
@@ -23,7 +23,7 @@ async function boot() {
     afterStart = made.afterStart;
     previewUi = made.ui;
   } else {
-    rt = new AppRuntime(new IdbStore(), new RealSensors(), { now: () => Date.now() }, { declination: declinationAt });
+    rt = new AppRuntime(new IdbStore(), new RealSensors(), { now: () => Date.now() }, { declination: declinationAt, wmmOutdated, storeBuild: STORE_BUILD });
   }
 
   document.addEventListener('visibilitychange', () => rt.visibility(document.visibilityState === 'visible'));

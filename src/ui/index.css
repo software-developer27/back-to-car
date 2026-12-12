@@ -49,9 +49,12 @@
 }
 
 html,
-body,
-#root {
+body {
   height: 100%;
+}
+/* Pages longer than the screen scroll the page; the root grows with them (no hidden overflow). */
+#root {
+  min-height: 100%;
 }
 body {
   background: var(--paper);

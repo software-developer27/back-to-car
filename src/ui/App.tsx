@@ -9,6 +9,7 @@ import { TipsScreen } from './screens/Tips';
 import { AboutScreen } from './screens/About';
 import { RecoveryScreen } from './screens/Recovery';
 import { Toast } from './components/Toast';
+import { HistoryDepth } from './overlays';
 
 // Developer Inspector: not in a store build (R43).
 const Inspector = STORE_BUILD ? null : lazy(() => import('./inspector/Inspector'));
@@ -26,6 +27,17 @@ function Titles() {
     const k = Object.keys(TITLES).find((p) => loc.pathname.startsWith(p));
     document.title = t(k ? TITLES[k] : 'title.main');
   }, [loc.pathname]);
+  return null;
+}
+
+/** R17, R8: tell the engine whether the main route #/ shows (History, Settings, Tips, About count as leaving Find). */
+function RouteSync() {
+  const rt = useRt();
+  const { pathname } = useLocation();
+  const onMain = !/^\/(history|settings|tips|about|inspect)(\/|$)/.test(pathname);
+  useEffect(() => {
+    rt.setOnMain(onMain);
+  }, [rt, onMain]);
   return null;
 }
 
@@ -53,6 +65,8 @@ export function App() {
     <HashRouter>
       <Titles />
       <ThemeSync />
+      <RouteSync />
+      <HistoryDepth />
       <div className="sr-only" aria-live="polite" role="status">
         {rt.announcement}
       </div>

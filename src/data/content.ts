@@ -56,6 +56,7 @@ export const strings = {
   'close.text': 'Your car is probably within about {n} m. Look around.',
   'close.still': 'Stand still a moment for a better fix.',
   'close.scale': '{n} m',
+  'close.north': 'N',
 
   // 1.6 Found it
   'found.toast': 'Moved to History.',
@@ -76,6 +77,7 @@ export const strings = {
   'meter.pill.up': 'Time is up',
   'meter.pill.upAgo': 'Time is up · {ago} ago',
   'meter.ends': 'Ends {time}',
+  'meter.ended': 'Ended {time}',
   'meter.timeUp': 'Time is up.',
   'meter.sheet.title': 'Parking meter',
   'meter.other.title': 'Meter time',
@@ -233,6 +235,7 @@ export const strings = {
   // 4.3 Import, export, reset
   'import.title': 'Import backup',
   'import.summary': 'This backup holds {n} spots ({active} current), exported {dateLong}.',
+  'import.summaryNoDate': 'This backup holds {n} spots ({active} current).',
   'import.replace': 'Replace my data',
   'import.merge': 'Merge',
   'import.cancel': 'Cancel',
@@ -322,6 +325,7 @@ export const strings = {
   'recovery.download': 'Download raw copy',
   'recovery.reset': 'Start again',
   'recovery.resetConfirm': 'Start again with empty data? Download the raw copy first if you have not.',
+  'recovery.blocked': 'Close Back to Car in other tabs, then tap Start again.',
   'error.noStorage': "This browser can't store data here. Spots are lost when you close the app.",
   'error.saveFailed': 'Could not save the spot. Try again.',
   'error.generic': 'Something went wrong. Try again.',
@@ -394,7 +398,7 @@ export function t(key: StringKey, vars?: Vars): string {
   return s.replace(/\{([\w-]+)\}/g, (m, name: string) => (name in vars ? String(vars[name]) : m));
 }
 
-export const APP_VERSION = '1.0.0';
+export const APP_VERSION = '1.1.0';
 
 /** For the screen: keep a number and its unit together (no line break in "±45 m", "2 h", "1.2 km"). */
 export function tu(key: StringKey, vars?: Vars): string {

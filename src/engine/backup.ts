@@ -8,7 +8,8 @@ export const SCHEMA_VERSION = 1;
 export interface Backup {
   app: 'back-to-car';
   schemaVersion: number;
-  exportedAt: string;
+  /** Null when missing or invalid in an imported file (5.11 revision 2). */
+  exportedAt: string | null;
   spots: Spot[];
   settings: Settings;
 }
@@ -39,6 +40,7 @@ export function normaliseSpot(v: unknown): Spot | null {
   if (typeof accuracyM !== 'number' || !(accuracyM > 0) || !Number.isFinite(accuracyM)) return null;
   const pr = v.poorReason;
   const gm = v.guidanceMode;
+  const poor = bool(v.poor);
   return {
     id,
     status,
@@ -49,8 +51,9 @@ export function normaliseSpot(v: unknown): Spot | null {
     fixTime: isoOrNull(v.fixTime) ?? savedAt,
     fixesUsed: Math.max(1, Math.round(num(v.fixesUsed, 1))),
     method: v.method === 'B' ? 'B' : 'A',
-    poor: bool(v.poor),
-    poorReason: pr === 'weak' || pr === 'old' || pr === 'moved' ? pr : null,
+    poor,
+    // 5.11 revision 2: poor without a reason gets "weak"; not poor gets no reason.
+    poorReason: !poor ? null : pr === 'weak' || pr === 'old' || pr === 'moved' ? pr : 'weak',
     leftEarly: bool(v.leftEarly),
     savedAtExit: bool(v.savedAtExit),
     exitSavedAt: isoOrNull(v.exitSavedAt),
@@ -92,20 +95,24 @@ export function checkBackup(text: string): CheckResult {
     return { ok: false, error: 'import.errNotBackup' };
   }
   if (!isObj(raw) || raw.app !== 'back-to-car') return { ok: false, error: 'import.errNotBackup' };
+  // schemaVersion must be exactly 1 (5.11 revision 2): above → newer; below or not an integer → damaged.
   const sv = raw.schemaVersion;
-  if (typeof sv !== 'number' || !Number.isInteger(sv)) return { ok: false, error: 'import.errDamaged' };
+  if (typeof sv !== 'number' || !Number.isInteger(sv) || sv < 1) return { ok: false, error: 'import.errDamaged' };
   if (sv > SCHEMA_VERSION) return { ok: false, error: 'import.errNewer' };
   if (!Array.isArray(raw.spots)) return { ok: false, error: 'import.errDamaged' };
-  const spots: Spot[] = [];
+  const byId = new Map<string, Spot>();
   for (const s of raw.spots) {
     const n = normaliseSpot(s);
     if (!n) return { ok: false, error: 'import.errDamaged' };
-    spots.push(n);
+    // An id twice in one file: keep the copy with the later updatedAt.
+    const prev = byId.get(n.id);
+    if (!prev || (parseIso(n.updatedAt) ?? 0) > (parseIso(prev.updatedAt) ?? 0)) byId.set(n.id, n);
   }
-  const exportedAt = str(raw.exportedAt) ?? '';
+  // A missing or invalid exportedAt is allowed; the summary then has no date.
+  const exportedAt = isoOrNull(raw.exportedAt);
   return {
     ok: true,
-    backup: { app: 'back-to-car', schemaVersion: sv, exportedAt, spots, settings: normaliseSettings(raw.settings, exportedAt) },
+    backup: { app: 'back-to-car', schemaVersion: sv, exportedAt, spots: [...byId.values()], settings: normaliseSettings(raw.settings, exportedAt ?? '') },
   };
 }
 

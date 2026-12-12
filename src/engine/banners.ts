@@ -1,10 +1,10 @@
-// Banner priority on Find (R28): one at a time, the first active one in this order.
+// Banner priority on Find (R28, revision 2): one at a time, the first active one in this order.
 import type { StringKey, Vars } from '../data/content';
 import type { NoCompassReason } from './heading';
 import type { PoorReason } from './types';
 import { fmtAcc, fmtDist } from './format';
 
-export type BannerId = 'location' | 'noGeolocation' | 'noFix' | 'far' | 'rough' | 'noCompass' | 'compassCare' | 'screen';
+export type BannerId = 'storage' | 'location' | 'noGeolocation' | 'noFix' | 'far' | 'rough' | 'noCompass' | 'compassCare' | 'screen';
 
 export interface BannerView {
   id: BannerId;
@@ -15,6 +15,7 @@ export interface BannerView {
 }
 
 export interface BannerInput {
+  noStorage?: boolean; // in-memory mode (R42): first, no ×
   locationRefused: boolean;
   noGeolocation: boolean;
   noFixLong: boolean; // no fix after 20 s (R29)
@@ -29,6 +30,7 @@ export interface BannerInput {
 
 export function chooseBanner(i: BannerInput): BannerView | null {
   const list: BannerView[] = [];
+  if (i.noStorage) list.push({ id: 'storage', key: 'error.noStorage', closable: false });
   // Location problems: no × (R28).
   if (i.noGeolocation) list.push({ id: 'noGeolocation', key: 'banner.noGeolocation', closable: false });
   else if (i.locationRefused) list.push({ id: 'location', key: 'banner.location', closable: false, action: 'retry' });

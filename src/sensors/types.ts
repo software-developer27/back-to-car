@@ -21,7 +21,8 @@ export interface SensorHub {
   releaseWake(): void;
   onWakeReleased(cb: () => void): void;
   vibrate(ms: number): void;
-  requestSensorPermission(): Promise<void>;
+  /** granted or denied when the browser answered; unknown when it needs a tap first. */
+  requestSensorPermission(): Promise<'granted' | 'denied' | 'unknown'>;
   persist(): Promise<boolean>;
   persisted(): Promise<boolean | null>;
   hasBeenActive(): boolean;

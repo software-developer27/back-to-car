@@ -16,7 +16,7 @@ export interface Loaded {
   settings: Settings;
 }
 
-/** Thrown when saved data cannot be opened or a record fails the check (R42). */
+/** Thrown when the database opens but holds data that fails the check (R42): Recovery. */
 export class RecoveryNeeded extends Error {
   constructor(
     message: string,
@@ -25,6 +25,11 @@ export class RecoveryNeeded extends Error {
     super(message);
   }
 }
+
+/** Thrown when IndexedDB cannot be opened at all (R42 revision 2): the app runs on in-memory storage. */
+export class StorageUnavailable extends Error {}
+
+export type DestroyResult = 'ok' | 'blocked' | 'error';
 
 export interface Store {
   load(): Promise<Loaded>;
@@ -36,6 +41,8 @@ export interface Store {
   putSpots(spots: Spot[]): Promise<void>;
   reset(): Promise<void>;
   rawDump(): Promise<unknown>;
+  /** Start again (R42): close our connection, delete the database and wait for the result. */
+  destroy(): Promise<DestroyResult>;
 }
 
 /** Mirror of the colour choice, read before the database opens (section 6). */
@@ -80,9 +87,11 @@ export class IdbStore implements Store {
   async load(): Promise<Loaded> {
     let db: IDBPDatabase;
     try {
+      if (typeof indexedDB === 'undefined') throw new Error('no IndexedDB');
       db = await this.open();
     } catch (e) {
-      throw new RecoveryNeeded(`open failed: ${String(e)}`, { error: String(e) });
+      this.db = null;
+      throw new StorageUnavailable(`IndexedDB cannot be opened: ${String(e)}`);
     }
     const rawSpots: unknown[] = await db.getAll('spots');
     const rawSettings: unknown = await db.get('settings', 'settings');
@@ -144,6 +153,21 @@ export class IdbStore implements Store {
     }
     mirrorColours(null);
   }
+  async destroy(): Promise<DestroyResult> {
+    this.db?.close();
+    this.db = null;
+    if (typeof indexedDB === 'undefined') return 'error';
+    return new Promise<DestroyResult>((res) => {
+      try {
+        const r = indexedDB.deleteDatabase(DB_NAME);
+        r.onsuccess = () => res('ok');
+        r.onerror = () => res('error');
+        r.onblocked = () => res('blocked'); // another tab holds it open
+      } catch {
+        res('error');
+      }
+    });
+  }
   async rawDump(): Promise<unknown> {
     try {
       const db = await this.open();
@@ -194,5 +218,9 @@ export class MemoryStore implements Store {
   }
   async rawDump() {
     return this.failLoad ?? { spots: [...this.spots.values()], settings: this.settings };
+  }
+  async destroy(): Promise<DestroyResult> {
+    await this.reset();
+    return 'ok';
   }
 }

@@ -25,7 +25,7 @@ const live: { done: () => void }[] = [];
 // Stop every runtime after each test, also when the test fails, so no timer keeps Node running.
 afterEach(() => live.splice(0).forEach((h) => h.done()));
 
-async function make(spots: Spot[] = [], settings: Settings | null = null, store = new CountingStore(spots, settings)) {
+async function make(spots: Spot[] = [], settings: Settings | null = null, store: CountingStore = new CountingStore(spots, settings), opts: { storeBuild?: boolean } = {}) {
   let now = T0;
   const clock = { now: () => now };
   const sensors = new SimSensors({ origin: CAR, you: null, compass: 'works', heading: 0, geoPermission: 'granted', wake: 'ok' }, clock);
@@ -40,6 +40,7 @@ async function make(spots: Spot[] = [], settings: Settings | null = null, store 
     declination: () => 5,
     random: () => 0.5,
     download: (name, mime, content) => void files.push({ name, mime, content }),
+    storeBuild: opts.storeBuild,
   });
   await rt.start();
   const h = {
@@ -163,4 +164,123 @@ test('R44 the test panel and Copy store nothing (acceptance 28)', async () => {
   }
   assert.equal(h.store.writes, before);
   h.done();
+});
+
+// ── Revision 2 (review triage) ──
+
+import { RecoveryNeeded, StorageUnavailable } from '../src/storage/store';
+
+class UnopenableStore extends CountingStore {
+  async load(): Promise<never> {
+    throw new StorageUnavailable('SecurityError: The operation is insecure.');
+  }
+}
+
+test('R42 A10: storage that cannot open at all → the app runs on in-memory storage with error.noStorage, not Recovery', async () => {
+  const h = await make([], null, new UnopenableStore());
+  assert.equal(h.rt.phase, 'ready');
+  assert.equal(h.rt.memoryMode, true);
+  assert.equal(h.rt.engine.noStorage, true);
+  h.rt.send('tapPark');
+  h.rt.dispatch({ type: 'fix', now: T0, fix: { lat: CAR.lat, lon: CAR.lon, acc: 20, ts: T0, speed: 0, heading: null } });
+  h.rt.send('done');
+  assert.equal(h.rt.engine.mode, 'saved');
+  assert.equal(h.rt.spots.length, 1, 'the spot lives in memory for this visit');
+});
+
+test('R42 A10: Start again while opening keeps failing → in-memory mode, not Recovery again', async () => {
+  class Flaky extends CountingStore {
+    loads = 0;
+    async load(): Promise<never> {
+      this.loads++;
+      if (this.loads === 1) throw new RecoveryNeeded('bad record', { spots: [{ id: 1 }] });
+      throw new StorageUnavailable('still broken');
+    }
+  }
+  const h = await make([], null, new Flaky());
+  assert.equal(h.rt.phase, 'recovery');
+  await h.rt.recoveryReset();
+  assert.equal(h.rt.phase, 'ready');
+  assert.equal(h.rt.memoryMode, true);
+});
+
+test('R42 A10: Start again waits for the delete; another tab blocking it shows recovery.blocked', async () => {
+  class Blocked extends CountingStore {
+    async load(): Promise<never> {
+      throw new RecoveryNeeded('bad record', {});
+    }
+    async destroy() {
+      return 'blocked' as const;
+    }
+  }
+  const h = await make([], null, new Blocked());
+  await h.rt.recoveryReset();
+  assert.equal(h.rt.phase, 'recovery');
+  assert.equal(h.rt.recoveryBlocked, true);
+});
+
+test('R40 A9: Found it → Reset within 10 s → Undo is gone and nothing comes back', async () => {
+  const h = await make([makeSpot({ id: 'cur' })]);
+  h.rt.send('found');
+  assert.equal(h.rt.toast!.action, 'undoFound');
+  await h.rt.reset();
+  h.rt.undoFound();
+  assert.equal(h.store.spots.size, 0);
+  assert.equal(h.rt.engine.mode, 'park');
+  assert.notEqual(h.rt.toast?.action, 'undoFound');
+});
+
+test('R39 A9: a History delete, then Import → the delete can no longer be undone', async () => {
+  const h = await make([found('a', 3), found('b', 5)]);
+  await h.rt.deleteHistory('a');
+  const backup = JSON.stringify({ app: 'back-to-car', schemaVersion: 1, exportedAt: isoLocal(T0), spots: [found('c', 1)], settings: defaultSettings('x') });
+  const r = h.rt.checkImport(backup);
+  assert.ok(r.ok);
+  if (r.ok) await h.rt.importMerge(r.backup);
+  await h.rt.undoDelete();
+  assert.equal(h.store.spots.has('a'), false);
+});
+
+test('R43 A14: a store build runs with the default testing switches, whatever storage or a backup says', async () => {
+  const stored = { ...defaultSettings('x'), testing: { panel: true, ignoreCompass: true, parkMethod: 'B' as const, alarmForm: 'A' as const, trueNorth: false } };
+  const h = await make([], stored, undefined, { storeBuild: true });
+  assert.deepEqual(h.rt.engine.settings.testing, defaultSettings('x').testing);
+  assert.deepEqual(h.rt.settings.testing, stored.testing, 'storage keeps what it holds');
+  const backup = JSON.stringify({ app: 'back-to-car', schemaVersion: 1, exportedAt: isoLocal(T0), spots: [], settings: stored });
+  const r = h.rt.checkImport(backup);
+  if (r.ok) await h.rt.importReplace(r.backup);
+  assert.deepEqual(h.rt.engine.settings.testing, defaultSettings('x').testing);
+});
+
+test('5.8: a failed spot write shows an error and the screen goes back to what is stored', async () => {
+  class NoWrites extends CountingStore {
+    async putSpot(): Promise<never> {
+      throw new Error('QuotaExceededError');
+    }
+  }
+  const h = await make([], null, new NoWrites());
+  h.rt.send('tapPark');
+  h.rt.dispatch({ type: 'fix', now: T0, fix: { lat: CAR.lat, lon: CAR.lon, acc: 20, ts: T0, speed: 0, heading: null } });
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(h.rt.toast!.msg.key, 'error.saveFailed');
+  assert.equal(h.rt.engine.mode, 'park');
+  assert.equal(h.rt.spots.length, 0);
+});
+
+test('5.8: a failed settings write or History delete changes nothing on screen', async () => {
+  class NoWrites extends CountingStore {
+    async putSettings(): Promise<never> {
+      throw new Error('fail');
+    }
+    async deleteSpot(): Promise<never> {
+      throw new Error('fail');
+    }
+  }
+  const h = await make([], null, new NoWrites([found('a', 3)]));
+  await h.rt.updateSettings((s) => ({ ...s, vibration: false }));
+  assert.equal(h.rt.settings.vibration, true);
+  assert.equal(h.rt.engine.settings.vibration, true);
+  assert.equal(h.rt.toast!.msg.key, 'error.generic');
+  await h.rt.deleteHistory('a');
+  assert.equal(h.rt.historySpots().length, 1, 'the row stays when the delete failed');
 });

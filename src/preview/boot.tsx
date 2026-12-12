@@ -5,17 +5,21 @@ import { MemoryStore } from '../storage/store';
 import { SimClock, SimSensors } from '../sensors/sim';
 import { fromLocal } from '../engine/geo';
 import { tu as t } from '../data/content';
-import { declinationAt } from '../data/wmmModel';
+import { declinationAt, wmmOutdated } from '../data/wmmModel';
 import { BASE_TIME, PRESETS, defaultSim, presetSettings, type Ctx } from './presets';
 
 export function createPreview(name: string) {
   const preset = PRESETS[name] ?? PRESETS.park;
   const clock = new SimClock(BASE_TIME);
   const sim = new SimSensors({ ...defaultSim(), ...preset.sim }, clock);
-  const store = new MemoryStore(preset.spots ?? [], presetSettings(preset));
+  // &panel shows the test panel on any preset (for the 200 % and overflow checks).
+  const forcePanel = new URLSearchParams(location.search).has('panel');
+  const settings = presetSettings(preset);
+  if (forcePanel) settings.testing.panel = true;
+  const store = new MemoryStore(preset.spots ?? [], settings);
   if (preset.damaged) store.failLoad = { spots: [{ id: 42, status: '???' }], note: 'preview: damaged record' };
   let seed = 7;
-  const rt = new AppRuntime(store, sim, clock, { declination: declinationAt, random: () => ((seed = (seed * 16807) % 2147483647) / 2147483647) });
+  const rt = new AppRuntime(store, sim, clock, { declination: declinationAt, wmmOutdated, random: () => ((seed = (seed * 16807) % 2147483647) / 2147483647) });
   if (preset.route) location.hash = preset.route;
   else if (!location.hash) location.hash = '/';
 
@@ -55,10 +59,13 @@ export function createPreview(name: string) {
 /** PREVIEW badge and a heading slider that turns the simulated phone. */
 function PreviewOverlay({ sim }: { sim: SimSensors }) {
   const [h, setH] = useState(sim.cfg.heading);
-  const hideSlider = new URLSearchParams(location.search).has('noslider');
+  const q = new URLSearchParams(location.search);
+  const hideSlider = q.has('noslider');
+  // &nobadge only for the install screenshots, which Chrome shows in its install dialog.
+  const hideBadge = q.has('nobadge');
   return (
     <>
-      <div className="pointer-events-none fixed right-0 top-1/2 z-[60] origin-bottom-right -translate-y-1/2 -rotate-90 rounded-t bg-warn px-2 py-0.5 text-[10px] font-bold tracking-wider text-paper">
+      <div hidden={hideBadge} className="pointer-events-none fixed right-0 top-1/2 z-[60] origin-bottom-right -translate-y-1/2 -rotate-90 rounded-t bg-warn px-2 py-0.5 text-[10px] font-bold tracking-wider text-paper">
         {t('preview.badge')}
       </div>
       {!hideSlider && (

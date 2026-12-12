@@ -314,6 +314,7 @@ test('R13 Save here replaces position and ±m, keeps parking time and meter, mar
   s.fix(80, 20, 6);
   s.advance(1000);
   s.fix(80, 20, 6);
+  s.advance(1000); // R8(a): 3 s of good fixes
   assert.equal(s.e.mode, 'saved');
   const sp = s.e.spot!;
   assert.equal(sp.accuracyM, 6);
@@ -551,10 +552,16 @@ test('R27 screen-on released after 10 min idle; a touch asks again; refusal → 
   s.init(makeSpot());
   s.orient(0);
   s.send({ type: 'wake', state: 'held' });
-  s.fix(0, -100, 8);
-  s.advance(9 * 60000, 5000);
+  // Standing still with GPS fixes coming in (R29: the fix stays fresh).
+  for (let i = 0; i < 108; i++) {
+    s.fix(0, -100, 8);
+    s.advance(5000, 5000);
+  }
   assert.equal(s.e.findView()!.screenPaused, false);
-  s.advance(60000, 5000);
+  for (let i = 0; i < 12; i++) {
+    s.fix(0, -100, 8);
+    s.advance(5000, 5000);
+  }
   assert.equal(s.e.findView()!.screenPaused, true);
   assert.ok(s.has('wake', (f) => !f.on));
   s.clearFx();

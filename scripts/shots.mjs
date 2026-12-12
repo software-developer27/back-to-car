@@ -1,6 +1,8 @@
 // Optional browser check (ENGINE_PATTERNS §1, acceptance 29): screenshots of every preview preset
 // at 375 px in light and dark, plus 200 % text, using the production build (so the CSP is in force).
-// Reports console errors, CSP violations and horizontal clipping.
+// Reports console errors, CSP violations, horizontal clipping and vertical overflow (5.13 revision 2:
+// inside a container that does not scroll, no element may be taller than its box), at 200 % text
+// and with the test panel open.
 //   npm run build && npm run shots              all presets → shots/
 //   npm run shots -- park find-compass          only these
 //   npm run shots -- --install                  also the three install screenshots → public/screenshots/
@@ -47,7 +49,7 @@ async function shoot(preset, scheme, opts = {}) {
     document.addEventListener('securitypolicyviolation', (e) => console.error(`CSP violation: ${e.violatedDirective} ${e.blockedURI}`));
   });
   const route = routes[preset] ?? '/';
-  await page.goto(`${base}?mode=preview&preset=${preset}&noslider#${route}`);
+  await page.goto(`${base}?mode=preview&preset=${preset}&noslider${opts.panel ? '&panel' : ''}${opts.nobadge ? '&nobadge' : ''}#${route}`);
   await page.waitForTimeout(opts.wait ?? 1400);
   if (opts.textScale) {
     // Like Android's text scaling: every element's computed font size times the factor (px sizes too).
@@ -58,8 +60,31 @@ async function shoot(preset, scheme, opts = {}) {
     }, opts.textScale);
     await page.waitForTimeout(300);
   }
+  const tag = `${preset} ${scheme}${opts.textScale ? ' 200%' : ''}${opts.panel ? ' +panel' : ''}`;
   const clip = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
-  if (clip) problems.push(`${preset} ${scheme}${opts.textScale ? ' 200%' : ''}: content wider than the screen`);
+  if (clip) problems.push(`${tag}: content wider than the screen`);
+  const overflow = await page.evaluate(() => {
+    const out = [];
+    for (const el of document.querySelectorAll('body *')) {
+      if (!(el instanceof HTMLElement)) continue;
+      const cs = getComputedStyle(el);
+      if (cs.display === 'inline' || cs.display === 'contents' || cs.display === 'none') continue;
+      if (cs.overflowY === 'auto' || cs.overflowY === 'scroll') continue; // scrolls: fine
+      if (el.classList.contains('sr-only')) continue; // visually hidden on purpose (screen readers)
+      if (el.clientHeight === 0) continue;
+      const wide = cs.overflowX !== 'auto' && cs.overflowX !== 'scroll' && el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 1;
+      if (wide && !(el instanceof HTMLInputElement)) {
+        out.push(`${el.tagName.toLowerCase()}.${String(el.className).split(' ').slice(0, 3).join('.')} is wider than its box (${el.scrollWidth} > ${el.clientWidth})`);
+        continue;
+      }
+      if (el.scrollHeight > el.clientHeight + 1) {
+        const id = el.tagName.toLowerCase() + (el.getAttribute('role') ? `[role=${el.getAttribute('role')}]` : '') + (el.className && typeof el.className === 'string' ? '.' + el.className.split(' ').slice(0, 3).join('.') : '');
+        out.push(`${id} (${el.scrollHeight} > ${el.clientHeight})`);
+      }
+    }
+    return out.slice(0, 3);
+  });
+  for (const o of overflow) problems.push(`${tag}: overflow: ${o}`);
   const png = await page.screenshot({ fullPage: false });
   for (const e of errors) problems.push(`${preset} ${scheme}: ${e}`);
   await ctx.close();
@@ -70,16 +95,19 @@ for (const p of list) {
   for (const scheme of ['light', 'dark']) {
     writeFileSync(join(outDir, `${p}-${scheme}.png`), await shoot(p, scheme));
   }
-  if (big) writeFileSync(join(outDir, `${p}-light-200.png`), await shoot(p, 'light', { textScale: 2 }));
+  if (big) {
+    writeFileSync(join(outDir, `${p}-light-200.png`), await shoot(p, 'light', { textScale: 2 }));
+    if (!routes[p]) writeFileSync(join(outDir, `${p}-light-200-panel.png`), await shoot(p, 'light', { textScale: 2, panel: true }));
+  }
   process.stdout.write('.');
 }
-console.log(`\n${list.length} presets → shots/`);
+console.log(`\n${list.length} presets → shots/ (light, dark, 200 % text, and 200 % text with the test panel on main states)`);
 
 if (install) {
   const dir = join(root, 'public', 'screenshots');
   mkdirSync(dir, { recursive: true });
   for (const [preset, file] of [['park', 'park'], ['find-compass', 'find'], ['close', 'close']]) {
-    writeFileSync(join(dir, `${file}.png`), await shoot(preset, 'light', { viewport: { width: 360, height: 780 }, dpr: 3 }));
+    writeFileSync(join(dir, `${file}.png`), await shoot(preset, 'light', { viewport: { width: 360, height: 780 }, dpr: 3, nobadge: true }));
   }
   console.log('install screenshots → public/screenshots/');
 }

@@ -1,4 +1,4 @@
-// The main screen's state machine (PROTOCOL_SPEC 3.1, rules R1–R35).
+// The main screen's state machine (PROTOCOL_SPEC 3.1, rules R1–R35, revision 2).
 // Pure: no browser APIs. Time comes in with every event; sensor readings come in as events;
 // the engine answers with effects (start GPS, buzz, save the spot…) that the runtime carries out.
 
@@ -25,17 +25,22 @@ export interface Msg {
 export interface EnvInfo {
   geoPermission: GeoPerm;
   hasGeolocation: boolean;
+  /** DeviceOrientationEvent.requestPermission exists and has not been answered yet. */
   needsSensorPermission: boolean;
   orientationSupport: OrientationSupport;
   canVibrate: boolean;
   hasBeenActive: boolean;
   visible: boolean;
+  /** In-memory mode: IndexedDB could not be opened (R42). */
+  noStorage?: boolean;
 }
 
 export type EngineEvent =
   | { type: 'init'; now: number; spot: Spot | null; env: EnvInfo; settings: Settings }
   | { type: 'settings'; now: number; settings: Settings }
   | { type: 'geoPermission'; now: number; state: GeoPerm }
+  | { type: 'sensorPermission'; now: number; state: 'granted' | 'denied' }
+  | { type: 'route'; now: number; onMain: boolean }
   | { type: 'tapPark'; now: number }
   | { type: 'fix'; now: number; fix: Omit<Fix, 'at'> }
   | { type: 'geoError'; now: number; code: number }
@@ -64,14 +69,25 @@ export type Effect =
   | { type: 'vibrate'; ms: number }
   | { type: 'persist' }
   | { type: 'requestSensorPermission' }
-  | { type: 'save'; spot: Spot }
+  | { type: 'save'; spot: Spot; isNew?: boolean }
   | { type: 'delete'; id: string }
   | { type: 'download'; name: string; mime: string; content: string }
-  | { type: 'announce'; text: string };
+  | { type: 'announce'; text: string }
+  | { type: 'toast'; key: StringKey };
 
 export interface Deps {
   declination: (lat: number, lon: number, now: number) => number;
   random: () => number;
+  wmmOutdated?: (now: number) => boolean;
+}
+
+export interface CloseGeometry {
+  d: number;
+  c: number;
+  /** Where to draw the car: heading-up arrow angle, or the bearing when northUp. */
+  angle: number;
+  northUp: boolean;
+  radiusM: number;
 }
 
 interface SavingState {
@@ -91,9 +107,12 @@ interface MeterNote {
   forEnd: number | null;
 }
 
+const FRESH_MS = 30000; // R29: a fix is fresh for 30 s after it arrived
+const DROP_AFTER_HIDE_MS = 10000; // R29: a hide of 10 s or more drops the last fix
+
 const ORDER_SAVING = ['state', 'since', 'acc_now', 'acc_best', 't10', 'fixes', 'method', 'lat', 'lon', 'age', 'poor', 'gps', 'cmp', 'wake', 'vib', 'fix_min', 'ori_hz'];
 const ORDER_SAVED = [...ORDER_SAVING.slice(0, 11), 'form', 'lead', 'meter_end', 'gps', 'cmp', 'wake', 'vib'];
-const ORDER_FIND = ['state', 'dist', 'car', 'you', 'comb', 'mag', 'true', 'decl', 'trueN', 'walk', 'diff', 'th', 'thpos', 'thhead', 'src', 'nocmp', 'close_at', 'find_s', 'form', 'lead', 'meter_end', 'age', 'poor', 'gps', 'cmp', 'wake', 'vib', 'fix_min', 'ori_hz'];
+const ORDER_FIND = ['state', 'dist', 'car', 'you', 'comb', 'mag', 'true', 'decl', 'wmm', 'trueN', 'walk', 'diff', 'th', 'thpos', 'thhead', 'src', 'nocmp', 'close_at', 'find_s', 'form', 'lead', 'meter_end', 'age', 'poor', 'gps', 'cmp', 'wake', 'vib', 'fix_min', 'ori_hz'];
 const ORDER_PARK = ['state', 'gps', 'cmp', 'wake', 'vib'];
 
 export class SessionEngine {
@@ -112,6 +131,11 @@ export class SessionEngine {
   spot: Spot | null = null;
   touched = false;
   visible = true;
+  /** The main route #/ is showing (R17, R8: leaving it counts as leaving Find, or as Done). */
+  onMain = true;
+  /** In-memory mode (R42): error.noStorage on every main state. */
+  noStorage = false;
+  hiddenAt: number | null = null;
 
   // sensors as requested by the engine
   gpsOn = false;
@@ -130,17 +154,16 @@ export class SessionEngine {
 
   // Car saved
   savedOutcome: Msg | null = null;
-  hiddenAt: number | null = null;
 
   // Find (session-level)
   readonly compass = new CompassMonitor();
-  walkingUsed = false;
   // Find (per visit)
   findStartedAt: number | null = null;
+  waitSince = 0;
   sensorsStarted = false;
   startReason: 'location' | 'sensors' | null = null;
   lastFix: Fix | null = null;
-  firstFixAnnounced = false;
+  firstFixSeen = false;
   declinationDeg: number | null = null;
   rawMag: number | null = null;
   readonly filter = new HeadingFilter();
@@ -156,14 +179,14 @@ export class SessionEngine {
   screenPaused = false;
   lastActivityAt = 0;
   activityPos: Fix | null = null;
-  frozenAngle: number | null = null;
+  frozen: { angle: number; src: 'compass' | 'walking' } | null = null;
   fixTimes: number[] = [];
   oriTimes: number[] = [];
 
   // Meter
   meterNote: MeterNote | null = null;
-  private meterWasUp = new Set<string>();
-  private meterWasLow = new Set<string>();
+  private meterFired = new Set<number>();
+  private meterLow = new Set<number>();
 
   private fx: Effect[] = [];
 
@@ -186,6 +209,12 @@ export class SessionEngine {
         this.env.geoPermission = ev.state;
         if (ev.state !== 'prompt' && this.saving && this.saving.clockStart === null) this.saving.clockStart = this.now;
         if (ev.state === 'denied') this.onLocationRefused();
+        break;
+      case 'sensorPermission':
+        this.onSensorPermission(ev.state);
+        break;
+      case 'route':
+        this.onRoute(ev.onMain);
         break;
       case 'tapPark':
         this.onTapPark();
@@ -212,16 +241,13 @@ export class SessionEngine {
         if (this.mode === 'saved') this.enterFind();
         break;
       case 'start':
-        if (this.mode === 'find' && !this.sensorsStarted) {
-          if (this.env.needsSensorPermission) this.fx.push({ type: 'requestSensorPermission' });
-          this.startFindSensors();
-        }
+        if (this.mode === 'find' && !this.sensorsStarted) this.startFindSensors(true);
         break;
       case 'retryLocation':
         if (this.mode === 'find') {
           this.locationRefused = false;
           this.setGps(false);
-          this.startFindSensors();
+          this.startFindSensors(true);
         }
         break;
       case 'saveHere':
@@ -255,15 +281,28 @@ export class SessionEngine {
     return this.fx;
   }
 
+  /** Cold start, and again after Reset or Import: everything per spot starts over (R1; A9). */
   private onInit(spot: Spot | null, env: EnvInfo, settings: Settings): void {
+    this.stopAll();
     this.env = { ...env };
     this.settings = settings;
+    this.noStorage = !!env.noStorage;
     this.compass.ignore = settings.testing.ignoreCompass;
     this.compass.setSupport(env.orientationSupport);
     this.touched = env.hasBeenActive;
     this.visible = env.visible;
+    this.undo = null;
+    this.saving = null;
+    this.lastSavingPanel = null;
+    this.savedOutcome = null;
+    this.parkMessage = null;
+    this.parkBanner = null;
+    this.meterNote = null;
+    this.hiddenAt = null;
     this.spot = spot && spot.status === 'active' ? spot : null;
-    // R1: no active spot → Park; an active spot → Find.
+    // A meter that ended before this start shows "Time is up · N min ago" with no buzz (R5, R33).
+    const end = parseIso(this.spot?.meterEnd);
+    if (end !== null && end <= this.now) this.meterFired.add(end);
     if (this.spot) this.enterFind();
     else this.enterPark(null);
   }
@@ -284,6 +323,7 @@ export class SessionEngine {
     if (on !== this.compassOn) {
       this.fx.push({ type: 'compass', on });
       this.compassOn = on;
+      // The 3 s silence count starts when the listener is attached (R19).
       if (on) this.compass.start(this.now);
       else this.compass.stop();
     }
@@ -319,7 +359,7 @@ export class SessionEngine {
     this.mode = isExit ? 'exit' : 'saving';
     const prompting = this.env.geoPermission === 'prompt';
     this.saving = {
-      combiner: new ParkCombiner(this.settings.testing.parkMethod, this.now),
+      combiner: new ParkCombiner(this.settings.testing.parkMethod, this.now, isExit),
       tapAt: this.now,
       // R8(b): 30 s after the tap, or after you answered Chrome's location question if it asked.
       clockStart: prompting ? null : this.now,
@@ -341,7 +381,6 @@ export class SessionEngine {
     this.mode = 'saved';
     this.saving = null;
     this.savedOutcome = outcome;
-    this.hiddenAt = this.visible ? null : this.now;
     if (this.spot) this.announce(t('a11y.say.saved', { m: fmtAcc(this.spot.accuracyM) }));
   }
 
@@ -350,10 +389,11 @@ export class SessionEngine {
     this.leaveFindVisit();
     this.mode = 'find';
     this.findStartedAt = this.now;
-    this.sensorsStarted = false;
-    this.startReason = null;
+    this.waitSince = this.now;
     this.lastActivityAt = this.now;
-    this.screenPaused = false;
+    // R21: from the car's spot when Find starts, so it applies from the first compass event.
+    if (this.spot) this.declinationDeg = this.deps.declination(this.spot.lat, this.spot.lon, this.now);
+    if (!this.onMain) return; // starts on return to #/ (R17)
     // R2
     if (!this.env.hasGeolocation) return;
     if (this.env.geoPermission === 'denied') {
@@ -368,16 +408,18 @@ export class SessionEngine {
       this.startReason = 'sensors';
       return;
     }
-    this.startFindSensors();
+    this.startFindSensors(false);
   }
 
-  private startFindSensors(): void {
+  /** R17. The compass listener waits for a sensor-permission answer, if one is needed (5.7). */
+  private startFindSensors(fromTap: boolean): void {
     this.sensorsStarted = true;
     this.startReason = null;
     this.findStartedAt ??= this.now;
-    if (!this.visible) return;
-    this.setGps(true, 60000); // R17
-    this.setCompass(true);
+    if (!this.visible || !this.onMain) return;
+    this.setGps(true, 60000);
+    if (!this.env.needsSensorPermission) this.setCompass(true);
+    else if (fromTap) this.fx.push({ type: 'requestSensorPermission' });
     this.setWake(true);
   }
 
@@ -387,7 +429,7 @@ export class SessionEngine {
     this.sensorsStarted = false;
     this.startReason = null;
     this.lastFix = null;
-    this.firstFixAnnounced = false;
+    this.firstFixSeen = false;
     this.declinationDeg = null;
     this.rawMag = null;
     this.filter.reset();
@@ -401,10 +443,35 @@ export class SessionEngine {
     this.locationRefused = false;
     this.screenRefused = false;
     this.screenPaused = false;
-    this.frozenAngle = null;
+    this.frozen = null;
     this.activityPos = null;
     this.fixTimes = [];
     this.oriTimes = [];
+  }
+
+  /** R17, R8 (revision 2): History, Settings, Tips or About count as leaving Find; during Saving, as Done. */
+  private onRoute(onMain: boolean): void {
+    if (onMain === this.onMain) return;
+    this.onMain = onMain;
+    if (!onMain) {
+      if (this.saving) this.finishSaving('done');
+      if (this.mode === 'find') {
+        this.stopAll();
+        this.leaveFindVisit();
+      }
+    } else if (this.mode === 'find') {
+      this.enterFind();
+    }
+  }
+
+  private onSensorPermission(state: 'granted' | 'denied'): void {
+    // Either way the answer is recorded: no Start button and no new request for this session (5.7).
+    this.env.needsSensorPermission = false;
+    if (state === 'denied') {
+      this.compass.denied();
+      return;
+    }
+    if (this.mode === 'find' && this.sensorsStarted && this.visible && this.onMain) this.setCompass(true);
   }
 
   // ───────────────────────── Park and Saving ─────────────────────────
@@ -422,15 +489,21 @@ export class SessionEngine {
   }
 
   private onLocationRefused(): void {
-    if (this.mode === 'saving' || this.mode === 'exit') {
-      const s = this.saving!;
+    this.env.geoPermission = 'denied';
+    if (this.saving) {
+      const s = this.saving;
+      this.setGps(false);
+      this.saving = null;
       if (!s.isExit) {
         if (s.spotCreated && this.spot) this.fx.push({ type: 'delete', id: this.spot.id });
         this.spot = null;
         this.enterPark(null);
         this.parkBanner = 'location';
+      } else if (s.returnTo === 'find') {
+        // R13: back where you came from, the old spot unchanged, with the location banner.
+        this.enterFind();
       } else {
-        this.finishSaving('done');
+        this.enterSaved({ key: 'banner.location' });
       }
     } else if (this.mode === 'find') {
       this.locationRefused = true;
@@ -438,9 +511,16 @@ export class SessionEngine {
     }
   }
 
+  /** The last fix, if it arrived less than 30 s ago (R29). */
+  freshFix(): Fix | null {
+    const f = this.lastFix;
+    return f && this.now - f.at <= FRESH_MS ? f : null;
+  }
+
   private onFix(f: Fix): void {
     this.fixTimes.push(f.at);
     this.fixTimes = this.fixTimes.filter((x) => x >= this.now - 60000);
+    this.env.geoPermission = 'granted'; // a fix proves it
     if (this.locationRefused) this.locationRefused = false;
     if (this.saving) {
       const s = this.saving;
@@ -464,16 +544,14 @@ export class SessionEngine {
       if (s.combiner.stableGood(this.now)) this.finishSaving('good');
       return;
     }
-    if (this.mode !== 'find') return;
+    if (this.mode !== 'find' || !this.onMain) return;
     this.lastFix = f;
     const spot = this.spot;
     if (!spot) return;
-    if (this.declinationDeg === null) {
-      // R21: computed once per Find visit at the first fix, altitude 0.
-      this.declinationDeg = this.deps.declination(f.lat, f.lon, this.now);
-    }
-    if (!this.firstFixAnnounced) {
-      this.firstFixAnnounced = true;
+    if (!this.firstFixSeen) {
+      this.firstFixSeen = true;
+      // R21: computed again at a first fix more than 20 km from the car.
+      if (distance(f, spot) > 20000) this.declinationDeg = this.deps.declination(f.lat, f.lon, this.now);
       this.announce(t('a11y.say.find', { distSpoken: fmtDistSpoken(distance(f, spot)) }));
     }
     this.walking.addFix(f);
@@ -497,15 +575,15 @@ export class SessionEngine {
     const c = combinedAcc(spot.accuracyM, f.acc);
     if (this.close.update(d, c)) this.announce(t('a11y.say.close', { n: closeN(d, c) }));
     if (src === 'walking') this.evalBuzz();
+    this.markWalking();
   }
 
   private createSpot(e: Estimate): void {
     const s = this.saving!;
-    const savedAt = isoLocal(s.tapAt);
     this.spot = {
       id: makeSpotId(s.tapAt, this.deps.random),
       status: 'active',
-      savedAt,
+      savedAt: isoLocal(s.tapAt),
       lat: round7(e.lat),
       lon: round7(e.lon),
       accuracyM: e.acc,
@@ -521,12 +599,12 @@ export class SessionEngine {
       reminderMade: false,
       reminderFor: null,
       foundAt: null,
-      guidanceMode: null,
+      guidanceMode: null, // a new spot starts with no walking yet (R31)
       updatedAt: isoLocal(this.now),
     };
     s.spotCreated = true;
     s.dirty = true;
-    this.flushWrite(true); // R7: at once
+    this.flushWrite(true, true); // R7: at once
   }
 
   private applyEstimate(e: Estimate): void {
@@ -542,49 +620,57 @@ export class SessionEngine {
   }
 
   /** R7: storage writes at most once a second while Saving. */
-  private flushWrite(force: boolean): void {
+  private flushWrite(force: boolean, isNew = false): void {
     const s = this.saving;
     if (!s || !s.dirty || !this.spot) return;
     if (!force && this.now - s.lastWriteAt < 1000) return;
-    this.saveSpot();
+    this.saveSpot(isNew);
     s.lastWriteAt = this.now;
     s.dirty = false;
   }
 
-  private saveSpot(): void {
+  private saveSpot(isNew = false): void {
     if (!this.spot) return;
     this.spot.updatedAt = isoLocal(this.now);
-    this.fx.push({ type: 'save', spot: { ...this.spot } });
+    this.fx.push({ type: 'save', spot: { ...this.spot }, ...(isNew && { isNew }) });
   }
 
   private finishSaving(reason: StopReason): void {
     const s = this.saving!;
     const result = s.combiner.finish(reason, this.now);
-    this.lastSavingPanel = this.panelSaving();
     this.setGps(false);
     if (!s.isExit) {
       if (!result) {
         // R12
+        this.saving = null;
         this.enterPark({ key: reason === 'hidden' ? 'park.hiddenBeforeFix' : 'park.noPosition' });
         return;
       }
+      const isNew = !this.spot;
       if (!this.spot) this.createSpot(result);
       this.applyResult(result);
-      this.saveSpot();
+      this.saveSpot(isNew);
+      this.lastSavingPanel = this.frozenPanel(s, result);
       this.enterSaved(this.outcomeFor(result));
       return;
     }
-    // Exit saving (R13)
+    // Exit saving (R13, revision 2)
     const spot = this.spot!;
     let outcome: Msg;
     if (!result) outcome = { key: 'saved.exitNoPosition' };
-    else if (!result.poor || result.acc < spot.accuracyM) {
-      this.applyResult(result, false);
-      spot.savedAtExit = true;
-      spot.exitSavedAt = isoLocal(s.tapAt);
-      this.saveSpot();
-      outcome = { key: 'saved.exitUpdated', vars: { m: fmtAcc(result.acc) } };
-    } else outcome = { key: 'saved.exitKept', vars: { m: fmtAcc(spot.accuracyM) } };
+    else {
+      // An old spot is replaced by any exit save with a fresh fix: an old fix's ±m leaves out
+      // how far you drove after it. A weak spot only by a better result.
+      const replace = spot.poorReason === 'old' && !result.old ? true : !result.poor || result.acc < spot.accuracyM;
+      if (replace) {
+        this.applyResult(result, false);
+        spot.savedAtExit = true;
+        spot.exitSavedAt = isoLocal(s.tapAt);
+        this.saveSpot();
+        outcome = { key: 'saved.exitUpdated', vars: { m: fmtAcc(result.acc) } };
+      } else outcome = { key: 'saved.exitKept', vars: { m: fmtAcc(spot.accuracyM) } };
+    }
+    this.lastSavingPanel = this.frozenPanel(s, result);
     this.enterSaved(outcome);
   }
 
@@ -607,9 +693,9 @@ export class SessionEngine {
   private cancelSaving(): void {
     const s = this.saving!;
     this.setGps(false);
+    this.saving = null;
     if (s.isExit) {
       // R13: keeps the old spot and returns to where you came from.
-      this.saving = null;
       if (s.returnTo === 'find') this.enterFind();
       else this.enterSaved(null);
       return;
@@ -654,20 +740,26 @@ export class SessionEngine {
     return this.source() === 'compass' ? this.filter.value : this.walking.current(this.now);
   }
 
-  /** Arrow angle = bearing to the car − heading, −180…180°; the frozen angle while standing (5.6). */
+  /**
+   * Arrow angle = bearing to the car − heading, −180…180° (5.6). Needs a fresh fix (R29).
+   * Without a current heading, only a walking angle stays as the frozen arrow (R18).
+   */
   arrowAngle(): number | null {
-    if (!this.spot || !this.lastFix) return null;
+    const fix = this.freshFix();
+    if (!this.spot || !fix) return null;
+    const src = this.source();
     const h = this.currentHeading();
-    if (h === null) return this.frozenAngle;
-    const a = norm180(bearing(this.lastFix, this.spot) - h);
-    this.frozenAngle = a;
+    if (h === null) return this.frozen && this.frozen.src === 'walking' && src === 'walking' ? this.frozen.angle : null;
+    const a = norm180(bearing(fix, this.spot) - h);
+    this.frozen = { angle: a, src };
     return a;
   }
 
   thetaNow(): { th: number; thPos: number; thHead: number } | null {
-    if (!this.spot || !this.lastFix) return null;
-    const d = distance(this.lastFix, this.spot);
-    const c = combinedAcc(this.spot.accuracyM, this.lastFix.acc);
+    const fix = this.freshFix();
+    if (!this.spot || !fix) return null;
+    const d = distance(fix, this.spot);
+    const c = combinedAcc(this.spot.accuracyM, fix.acc);
     const thPos = thetaPos(c, d);
     const thHead =
       this.source() === 'compass' ? thetaHead(this.rawTrue.map((r) => r.h), 10) : thetaHead(this.walking.lastN(5), 20);
@@ -675,11 +767,22 @@ export class SessionEngine {
   }
 
   private evalBuzz(): void {
-    const a = this.mode === 'find' && this.currentHeading() !== null ? this.arrowAngle() : null;
+    if (this.mode !== 'find' || !this.onMain || this.currentHeading() === null) return;
+    const a = this.arrowAngle();
     const th = this.thetaNow();
     if (a === null || !th) return;
     const allowed = this.settings.vibration && this.env.canVibrate && this.visible && this.touched && !this.close.on;
     if (this.buzz.update(a, th.th, this.now, allowed)) this.fx.push({ type: 'vibrate', ms: 60 });
+  }
+
+  /** R31: walking mode drove the arrow for this spot: kept on the spot, so it counts across reloads. */
+  private markWalking(): void {
+    const spot = this.spot;
+    if (!spot || spot.guidanceMode === 'walking' || this.mode !== 'find' || !this.onMain) return;
+    if (this.source() === 'walking' && this.walking.current(this.now) !== null && this.freshFix()) {
+      spot.guidanceMode = 'walking';
+      this.saveSpot();
+    }
   }
 
   private onFound(): void {
@@ -687,7 +790,7 @@ export class SessionEngine {
     const before = { ...spot };
     spot.status = 'found';
     spot.foundAt = isoLocal(this.now);
-    spot.guidanceMode = this.walkingUsed ? 'walking' : 'compass';
+    spot.guidanceMode = spot.guidanceMode === 'walking' ? 'walking' : 'compass';
     this.saveSpot();
     const meterEnd = parseIso(spot.reminderFor);
     const reminderStays = spot.reminderMade && meterEnd !== null && meterEnd > this.now;
@@ -699,7 +802,7 @@ export class SessionEngine {
 
   private onUndo(): void {
     if (this.mode !== 'park' || !this.undo || this.now > this.undo.until) return;
-    this.spot = { ...this.undo.spot, status: 'active', foundAt: null, guidanceMode: null };
+    this.spot = { ...this.undo.spot, status: 'active', foundAt: null };
     this.undo = null;
     this.saveSpot();
     this.enterFind();
@@ -713,9 +816,10 @@ export class SessionEngine {
       const s = this.saving;
       this.flushWrite(false);
       if (s.clockStart !== null && this.now - s.clockStart >= 30000) this.finishSaving('timeout');
+      else if (s.combiner.stableGood(this.now)) this.finishSaving('good');
     }
-    if (this.mode === 'find') {
-      if (this.source() === 'walking' && this.walking.current(this.now) !== null) this.walkingUsed = true;
+    if (this.mode === 'find' && this.onMain) {
+      this.markWalking();
       // R27: release screen-on after 10 min idle.
       if (this.wakeWanted && !this.screenPaused && this.now - this.lastActivityAt >= 10 * 60000) {
         this.screenPaused = true;
@@ -725,34 +829,31 @@ export class SessionEngine {
     this.checkMeter();
   }
 
+  /** R33 (revision 2): the low announcement, the end buzz and meter.timeUp once per meter end, in any state and on any route. */
   private checkMeter(): void {
-    const spot = this.spot;
-    const endIso = spot?.meterEnd ?? null;
-    const end = parseIso(endIso);
-    if (!spot || end === null || !endIso) return;
-    if (this.mode !== 'saved' && this.mode !== 'find') return;
+    const end = this.meterEnd();
+    if (end === null) return;
     const rem = end - this.now;
-    if (rem > 0 && rem < 10 * 60000 && !this.meterWasLow.has(endIso)) {
-      this.meterWasLow.add(endIso);
+    if (rem > 0 && rem < 10 * 60000 && !this.meterLow.has(end)) {
+      this.meterLow.add(end);
       this.announce(t('a11y.say.meterLow', { min: minutesLeft(end, this.now) }));
     }
-    if (rem <= 0 && rem > -5000 && !this.meterWasUp.has(endIso)) {
-      // R33: one 300 ms buzz at 0, if visible, touched and Vibration on.
-      this.meterWasUp.add(endIso);
+    if (rem <= 0 && !this.meterFired.has(end)) {
+      this.meterFired.add(end);
       if (this.visible && this.touched && this.settings.vibration && this.env.canVibrate) this.fx.push({ type: 'vibrate', ms: 300 });
       this.announce(t('a11y.say.timeUp'));
+      this.fx.push({ type: 'toast', key: 'meter.timeUp' });
     }
-    if (rem <= -5000) this.meterWasUp.add(endIso);
   }
 
   private onVisibility(visible: boolean): void {
     this.visible = visible;
     if (!visible) {
+      this.hiddenAt = this.now;
       if (this.saving) {
         this.finishSaving('hidden'); // R8(e), R12
         return;
       }
-      if (this.mode === 'saved') this.hiddenAt = this.now;
       if (this.mode === 'find') {
         // The browser stops them anyway when hidden (R17); stop explicitly.
         this.setGps(false);
@@ -762,15 +863,22 @@ export class SessionEngine {
       }
       return;
     }
+    const hiddenFor = this.hiddenAt === null ? 0 : this.now - this.hiddenAt;
+    this.hiddenAt = null;
     if (this.mode === 'saved') {
       // R16: back after at least 2 min → Find; shorter → stays on Car saved.
-      if (this.hiddenAt !== null && this.now - this.hiddenAt >= 120000) this.enterFind();
-      this.hiddenAt = null;
+      if (hiddenFor >= 120000) this.enterFind();
       return;
     }
-    if (this.mode === 'find' && this.sensorsStarted && !this.locationRefused) {
+    if (this.mode !== 'find') return;
+    if (hiddenFor >= DROP_AFTER_HIDE_MS) {
+      // R29: the last fix is stale after a longer hide; the 20 s count starts again.
+      this.lastFix = null;
+      this.waitSince = this.now;
+    }
+    if (this.sensorsStarted && !this.locationRefused && this.onMain) {
       this.setGps(true, 60000);
-      this.setCompass(true);
+      if (!this.env.needsSensorPermission) this.setCompass(true);
       this.screenPaused = false;
       this.lastActivityAt = this.now;
       this.setWake(true); // R27: asked whenever Find becomes visible
@@ -779,12 +887,13 @@ export class SessionEngine {
 
   private onTouch(): void {
     this.touched = true; // R3 unlocks buzz
-    if (this.mode !== 'find') return;
+    if (this.mode !== 'find' || !this.onMain) return;
     this.lastActivityAt = this.now;
     this.activityPos = this.lastFix;
     if (this.sensorsStarted && this.visible) {
       if (this.screenPaused) this.screenPaused = false;
       if (!this.wakeHeld) this.setWake(true); // R3, R27: retry what is missing
+      // Only while unanswered; after an answer a touch does not ask again (5.7).
       if (this.env.needsSensorPermission) this.fx.push({ type: 'requestSensorPermission' });
     }
   }
@@ -813,11 +922,14 @@ export class SessionEngine {
     if (!spot || !(this.mode === 'saving' || this.mode === 'saved' || this.mode === 'find')) return;
     const newIso = end === null ? null : isoLocal(end);
     if (newIso === spot.meterEnd) return;
-    this.meterNote = null;
+    // The old calendar event stays until a new Remind me, so a second change (say 2 h, then No meter) keeps telling the person.
+    const carried = this.meterNote?.msg.key === 'meter.remind.changed' ? this.meterNote.msg : null;
+    this.meterNote = carried ? { msg: carried, forEnd: parseIso(newIso) } : null;
     if (spot.reminderMade && spot.reminderFor) {
-      // R35
+      // R35, also after No meter
       const old = parseIso(spot.reminderFor)!;
-      this.meterNote = { msg: { key: 'meter.remind.changed', vars: { time: fmtTime(old) } }, forEnd: end };
+      // forEnd is the stored end (whole seconds), so the note matches meterEnd() even when the chip's end had milliseconds.
+      this.meterNote = { msg: { key: 'meter.remind.changed', vars: { time: fmtTime(old) } }, forEnd: parseIso(newIso) };
       spot.reminderMade = false;
       spot.reminderFor = null;
     }
@@ -850,11 +962,11 @@ export class SessionEngine {
     return parseIso(this.spot?.meterEnd);
   }
 
-  meterView(): { end: number | null; pill: PillView; remind: RemindState; note: Msg | null } {
+  meterView(): { end: number | null; ended: boolean; pill: PillView; remind: RemindState; note: Msg | null } {
     const end = this.meterEnd();
     const made = !!this.spot?.reminderMade;
     const note = this.meterNote && this.meterNote.forEnd === end ? this.meterNote.msg : null;
-    return { end, pill: meterPill(end, this.now), remind: remindState(end, this.now, made), note };
+    return { end, ended: end !== null && end <= this.now, pill: meterPill(end, this.now), remind: remindState(end, this.now, made), note };
   }
 
   savingView() {
@@ -888,13 +1000,15 @@ export class SessionEngine {
   findView() {
     const spot = this.spot;
     if (this.mode !== 'find' || !spot) return null;
-    const fix = this.lastFix;
+    const fix = this.freshFix();
     const src = this.source();
     const nocmp = this.compass.reason(this.now);
     const d = fix ? distance(fix, spot) : null;
     const c = fix ? combinedAcc(spot.accuracyM, fix.acc) : null;
-    const noFixLong = !fix && this.sensorsStarted && this.findStartedAt !== null && this.now - this.findStartedAt >= 20000;
+    const lastAt = Math.max(this.waitSince, this.lastFix ? this.lastFix.at : -Infinity);
+    const noFixLong = !fix && this.sensorsStarted && this.now - lastAt >= 20000;
     const banner: BannerView | null = chooseBanner({
+      noStorage: this.noStorage,
       locationRefused: this.locationRefused,
       noGeolocation: !this.env.hasGeolocation,
       noFixLong,
@@ -918,7 +1032,7 @@ export class SessionEngine {
     let sentence: WalkSentence | null = null;
     if (sub === 'arrow' && src === 'walking' && angle !== null && th) sentence = this.sentence.update(angle, th.th, this.now);
     const walkMin = d !== null ? walkingMinutes(d) : null;
-    const closeOn = !!(fix && this.close.on);
+    const geo = this.closeGeometry();
     return {
       sub,
       startReason: this.startReason,
@@ -939,7 +1053,7 @@ export class SessionEngine {
       banner,
       buzzHint: !this.touched && this.settings.vibration && this.env.canVibrate,
       screenPaused: this.screenPaused,
-      close: closeOn && d !== null && c !== null ? { radiusM: this.close.radiusM, n: closeN(d, c), c } : null,
+      close: geo && d !== null && c !== null ? { radiusM: geo.radiusM, n: closeN(d, c), c, northUp: geo.northUp } : null,
       a11y:
         d === null
           ? ''
@@ -949,15 +1063,18 @@ export class SessionEngine {
     };
   }
 
-  /** Close view geometry for drawing: the car relative to you, heading up (5.6). */
-  closeGeometry(): { d: number; c: number; angle: number | null; radiusM: number } | null {
-    if (!this.spot || !this.lastFix || !this.close.on) return null;
-    return {
-      d: distance(this.lastFix, this.spot),
-      c: combinedAcc(this.spot.accuracyM, this.lastFix.acc),
-      angle: this.arrowAngle(),
-      radiusM: this.close.radiusM,
-    };
+  /**
+   * Close view geometry (5.6): heading-up, or north-up before any heading, with the car placed
+   * by its bearing (3.2 revision 2). Only with a fresh fix (R29).
+   */
+  closeGeometry(): CloseGeometry | null {
+    const fix = this.freshFix();
+    if (!this.spot || !fix || !this.close.on) return null;
+    const d = distance(fix, this.spot);
+    const c = combinedAcc(this.spot.accuracyM, fix.acc);
+    const a = this.arrowAngle();
+    if (a === null) return { d, c, angle: bearing(fix, this.spot), northUp: true, radiusM: this.close.radiusM };
+    return { d, c, angle: a, northUp: false, radiusM: this.close.radiusM };
   }
 
   // ───────────────────────── test panel (3b) ─────────────────────────
@@ -969,6 +1086,7 @@ export class SessionEngine {
   private common(): Record<string, string> {
     const vibReady = this.settings.vibration && this.env.canVibrate && this.touched;
     const spot = this.spot;
+    const end = this.meterEnd();
     return {
       gps: this.gpsOn ? 'on' : 'off',
       cmp: this.compassOn ? 'on' : 'off',
@@ -979,14 +1097,8 @@ export class SessionEngine {
       age: this.lastFix ? this.fmt((this.now - this.lastFix.ts) / 1000) : '-',
       poor: spot ? (spot.poor ? (spot.poorReason ?? 'weak') : 'no') : '-',
       form: this.settings.testing.alarmForm,
-      lead: (() => {
-        const end = this.meterEnd();
-        return end !== null && end > this.now ? String(effectiveLead(this.settings.reminderLeadMin, end, this.now)) : '-';
-      })(),
-      meter_end: (() => {
-        const end = this.meterEnd();
-        return end !== null ? fmtTime(end) : '-';
-      })(),
+      lead: end !== null && end > this.now ? String(effectiveLead(this.settings.reminderLeadMin, end, this.now)) : '-',
+      meter_end: end !== null ? fmtTime(end) : '-',
     };
   }
 
@@ -1006,6 +1118,25 @@ export class SessionEngine {
     };
   }
 
+  /** On Car saved the panel shows the saved result, frozen when saving ended (3b revision 2). */
+  private frozenPanel(s: SavingState, r: ParkResult | null): Record<string, string> {
+    const spot = this.spot;
+    const fixTime = parseIso(spot?.fixTime);
+    return {
+      state: 'saved',
+      since: this.fmt((this.now - s.tapAt) / 1000),
+      acc_now: this.fmt(this.lastFix?.acc, 1),
+      acc_best: spot ? this.fmt(spot.accuracyM, 1) : '-',
+      t10: this.fmt(s.combiner.t10(), 1),
+      fixes: spot ? String(spot.fixesUsed) : '-',
+      method: spot?.method ?? s.combiner.method,
+      lat: spot ? spot.lat.toFixed(7) : '-',
+      lon: spot ? spot.lon.toFixed(7) : '-',
+      age: fixTime !== null ? this.fmt((this.now - fixTime) / 1000) : r ? this.fmt(r.ageMs / 1000) : '-',
+      poor: spot ? (spot.poor ? (spot.poorReason ?? 'weak') : 'no') : '-',
+    };
+  }
+
   /** Values for the test panel, in Copy order. */
   panel(): [string, string][] {
     const common = this.common();
@@ -1019,7 +1150,7 @@ export class SessionEngine {
       order = ORDER_SAVED;
     } else if (this.mode === 'find') {
       const spot = this.spot!;
-      const fix = this.lastFix;
+      const fix = this.freshFix();
       const th = this.thetaNow();
       const trueH = this.filter.value;
       const walk = this.walking.current(this.now);
@@ -1033,6 +1164,7 @@ export class SessionEngine {
         mag: this.fmt(this.rawMag, 1),
         true: this.fmt(trueH, 1),
         decl: this.fmt(this.declinationDeg, 1),
+        wmm: this.deps.wmmOutdated?.(this.now) ? 'outdated' : 'ok',
         trueN: this.settings.testing.trueNorth ? 'on' : 'off',
         walk: this.fmt(walk),
         diff: trueH !== null && walk !== null ? this.fmt(norm180(trueH - walk), 1) : '-',

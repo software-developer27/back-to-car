@@ -187,12 +187,21 @@ export const PRESETS: Record<string, Preset> = {
   'find-meter-low': { spots: [spot({ meterEnd: mins(7) })], sim: { you: { x: -150, y: -185, acc: 8 }, touched: true } },
   'find-time-up': { spots: [spot({ meterEnd: mins(-14) })], sim: { you: { x: -150, y: -185, acc: 8 }, touched: true } },
   close: { spots: [spot({ accuracyM: 5 })], sim: { you: { x: -7, y: -9, acc: 6 }, heading: 20, touched: true } },
+  // Revision 2 (A5): no compass and no walking heading yet: north-up, grey, N at the top. Car due south.
+  'close-north-up': { spots: [spot({ accuracyM: 5 })], sim: { compass: 'missing', you: { x: 0, y: 10, acc: 5 }, touched: true } },
   'close-walking-standing': {
     spots: [spot({ accuracyM: 5 })],
     sim: { compass: 'missing', you: { x: -7, y: -9, acc: 6 }, touched: true },
     script: (c) => {
       c.fix(-7, -14, 6, { speed: 1.1, heading: 20 });
       c.step(6000);
+    },
+  },
+  'saved-meter-reminder': {
+    script: (c) => {
+      goodPark(c);
+      c.rt.setMeter(BASE_TIME + 95 * 60000 + 8000);
+      c.send('remind');
     },
   },
   'found-undo': { spots: [spot({ meterEnd: mins(40), reminderMade: true, reminderFor: mins(40) })], sim: { you: { x: -3, y: -4, acc: 5 } }, script: (c) => (c.step(1500), c.send('found')) },

@@ -174,3 +174,34 @@ test('R38 file names use the local date (CONTENT 8)', async () => {
   assert.equal(backupFileName(late), 'back-to-car-backup_2026-12-13.json');
   assert.equal(rawFileName(late), 'back-to-car-raw_2026-12-13.json');
 });
+
+test('5.11 A15: the schemaVersion 0 file is rejected; with 1 it imports and the spot gets reason weak', () => {
+  const file = (v: unknown) =>
+    `{"app":"back-to-car","schemaVersion":${JSON.stringify(v)},"spots":[{"id":"x","status":"active","savedAt":"2026-12-12T10:00:00Z","lat":46,"lon":14,"accuracyM":50,"poor":true}]}`;
+  assert.deepEqual(checkBackup(file(0)), { ok: false, error: 'import.errDamaged' });
+  assert.deepEqual(checkBackup(file(1.5)), { ok: false, error: 'import.errDamaged' });
+  assert.deepEqual(checkBackup(file('1')), { ok: false, error: 'import.errDamaged' });
+  assert.deepEqual(checkBackup(file(2)), { ok: false, error: 'import.errNewer' });
+  const r = checkBackup(file(1));
+  assert.ok(r.ok);
+  assert.equal(r.ok && r.backup.spots[0].poorReason, 'weak');
+  assert.equal(r.ok && r.backup.exportedAt, null, 'a missing exportedAt is allowed');
+});
+
+test('5.11 A15: poor false gets reason null; an id twice in one file keeps the later updatedAt', () => {
+  const s = (o: object) => ({ id: 'x', status: 'found', savedAt: '2026-12-12T10:00:00Z', lat: 46, lon: 14, accuracyM: 5, ...o });
+  const r = checkBackup(
+    JSON.stringify({
+      app: 'back-to-car',
+      schemaVersion: 1,
+      exportedAt: 'not a date',
+      spots: [s({ poor: false, poorReason: 'weak', updatedAt: '2026-12-12T12:00:00Z' }), s({ accuracyM: 9, updatedAt: '2026-12-12T11:00:00Z' })],
+    }),
+  );
+  assert.ok(r.ok);
+  if (!r.ok) return;
+  assert.equal(r.backup.spots.length, 1);
+  assert.equal(r.backup.spots[0].accuracyM, 5);
+  assert.equal(r.backup.spots[0].poorReason, null);
+  assert.equal(r.backup.exportedAt, null, 'an invalid exportedAt counts as missing');
+});

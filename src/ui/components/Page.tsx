@@ -1,15 +1,16 @@
 import type { ReactNode } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { tu as t } from '../../data/content';
 import { IconButton } from './Button';
 import { BackIcon } from './Icons';
+import { useBack } from '../overlays';
 
+/** A page with an in-app Back that goes back in history, or replaces with `back` when there is none (section 2). */
 export function Page({ title, children, back = '/' }: { title: string; children: ReactNode; back?: string }) {
-  const nav = useNavigate();
+  const goBack = useBack(back);
   return (
     <div className="mx-auto flex min-h-[100dvh] w-full max-w-[560px] flex-col bg-paper">
       <header className="safe-t sticky top-0 z-10 flex min-h-[56px] items-center gap-1 bg-paper px-2 pb-1">
-        <IconButton label={t('a11y.back')} onClick={() => nav(back)}>
+        <IconButton label={t('a11y.back')} onClick={goBack}>
           <BackIcon />
         </IconButton>
         <h1 className="text-[22px] font-semibold">{title}</h1>
@@ -55,7 +56,7 @@ export function Toggle({ label, desc, checked, disabled, onChange }: { label: st
 
 export function ChoiceRow<T extends string | number>({ label, value, options, onChange }: { label: string; value: T; options: { value: T; label: string }[]; onChange: (v: T) => void }) {
   return (
-    <div role="radiogroup" aria-label={label} className="grid gap-1 rounded-2xl border border-line p-1" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
+    <div role="radiogroup" aria-label={label} className="flex flex-wrap gap-1 rounded-2xl border border-line p-1">
       {options.map((o) => (
         <button
           key={String(o.value)}
@@ -63,7 +64,7 @@ export function ChoiceRow<T extends string | number>({ label, value, options, on
           role="radio"
           aria-checked={value === o.value}
           onClick={() => onChange(o.value)}
-          className={`min-h-[48px] rounded-xl px-2 text-[16px] font-semibold leading-tight ${value === o.value ? 'bg-accent text-on-accent' : 'text-ink'}`}
+          className={`min-h-[48px] max-w-full flex-[1_0_auto] rounded-xl px-2 py-1 text-[16px] font-semibold leading-tight ${value === o.value ? 'bg-accent text-on-accent' : 'text-ink'}`}
         >
           {o.label}
         </button>

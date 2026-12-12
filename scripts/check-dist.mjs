@@ -25,8 +25,11 @@ const manifest = JSON.parse(readFileSync(join(dist, 'manifest.webmanifest'), 'ut
 for (const k of ['name', 'short_name', 'start_url', 'scope', 'id', 'display', 'icons', 'theme_color', 'background_color']) ok(manifest[k], `manifest lacks ${k}`);
 ok(manifest.display === 'standalone' && manifest.orientation === 'portrait', 'manifest: standalone and portrait');
 ok(manifest.icons.some((i) => i.sizes === '192x192') && manifest.icons.some((i) => i.sizes === '512x512') && manifest.icons.some((i) => i.purpose === 'maskable'), 'manifest icons: 192, 512 and maskable');
-for (const i of manifest.icons) ok(existsSync(join(dist, i.src)), `icon missing: ${i.src}`);
-for (const s of manifest.screenshots ?? []) ok(existsSync(join(dist, s.src)), `install screenshot missing: ${s.src} (run npm run shots -- --install)`);
+// 5.13 rev 2: a reviewer who rebuilt the project from the source bundle has no PNGs, so missing images only warn.
+const warn = [];
+const png = (path, msg) => (existsSync(join(dist, path)) ? null : warn.push(msg));
+for (const i of manifest.icons) png(i.src, `icon missing: ${i.src} (run npm run icons)`);
+for (const s of manifest.screenshots ?? []) png(s.src, `install screenshot missing: ${s.src} (run npm run shots -- --install)`);
 ok(!('prefer_related_applications' in manifest), 'manifest must not prefer related applications');
 ok(existsSync(join(dist, 'sw.js')), 'service worker missing');
 ok(existsSync(join(dist, 'licences.txt')), 'licences.txt missing');
@@ -49,6 +52,7 @@ if (store) {
 // No request to another site: the bundle must not fetch absolute URLs.
 ok(!/fetch\(\s*["'`]https?:/.test(js), 'bundle fetches an absolute URL');
 
+for (const w of warn) console.warn(`check-dist warning: ${w}; the PNG check is skipped.`);
 if (fail.length) {
   console.error(`check-dist (${store ? 'store' : 'personal'} build) failed:\n  ` + fail.join('\n  '));
   process.exit(1);

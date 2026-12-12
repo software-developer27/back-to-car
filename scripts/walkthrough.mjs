@@ -127,6 +127,32 @@ await step('Meter 1 h → countdown and Remind me → calendar file (R32, R34)',
   await see('Calendar file made for');
   return f.name;
 });
+await step('Car saved with a meter: pill opens the sheet; 2 h, then No meter keeps the calendar note (R32, R35 rev 2)', async () => {
+  await page.getByRole('button', { name: /^Parking meter: Meter/ }).click();
+  const sheet = page.getByRole('dialog', { name: 'Parking meter' });
+  await sheet.getByRole('button', { name: '2 h', exact: true }).click();
+  await sheet.getByText(loose('Your calendar still has the reminder for')).first().waitFor({ timeout: 3000 });
+  await sheet.getByRole('button', { name: 'No meter', exact: true }).click();
+  await sheet.getByText(loose('Your calendar still has the reminder for')).first().waitFor({ timeout: 3000 });
+  await page.keyboard.press('Escape');
+  await sheet.waitFor({ state: 'detached', timeout: 3000 });
+  if (await page.getByRole('button', { name: /^Parking meter/ }).count()) throw new Error('pill still shown without a meter');
+  await see('Your calendar still has the reminder for');
+  return 'pill → sheet → 2 h → No meter; note kept on Car saved';
+});
+await step('Other: 0 minutes shows the app message; Escape closes; 1 h and Remind me again (R32, finding 16)', async () => {
+  await page.getByRole('button', { name: 'Other', exact: true }).click();
+  const dlg = page.getByRole('dialog', { name: 'Meter time' });
+  await dlg.getByRole('textbox').fill('0');
+  await dlg.getByRole('button', { name: 'Set' }).click();
+  await dlg.getByText('Enter 1 to 1440 minutes.').waitFor({ timeout: 3000 });
+  await page.keyboard.press('Escape');
+  await dlg.waitFor({ state: 'detached', timeout: 3000 });
+  await page.getByRole('button', { name: '1 h', exact: true }).click();
+  await see('Meter: 1');
+  await download(() => page.getByRole('button', { name: 'Remind me' }).click());
+  await see('Calendar file made for');
+});
 await step('Guide me back → Find: arrow, distance, walking time (R16, R30)', async () => {
   await page.getByRole('button', { name: 'Guide me back' }).click();
   await setPos(-150, -185, 8);
@@ -147,6 +173,19 @@ await step('Guide me back → Find: arrow, distance, walking time (R16, R30)', a
   if (!/ahead, slightly right/.test(label)) throw new Error(`expected the car ahead, slightly right: "${label}"`);
   await shot('03-find');
   return label;
+});
+await step('Tips stops the compass; Back to Find starts it again (A10, finding 13)', async () => {
+  await page.getByRole('button', { name: 'Menu', exact: true }).click();
+  await page.getByRole('button', { name: 'Tips', exact: true }).click();
+  await see('Tips');
+  const onTips = await page.evaluate(() => window.__ori.length);
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await see('Found it');
+  await wait(300);
+  const back = await page.evaluate(() => window.__ori.length);
+  if (onTips !== 0 || back < 1) throw new Error(`compass listeners: Tips ${onTips}, back on Find ${back}`);
+  if (!page.url().endsWith('#/')) throw new Error(page.url());
+  return `listeners on Tips ${onTips}, back on Find ${back}`;
 });
 await step('Reload during Find: opens Find again, the meter keeps its end (R1, R32)', async () => {
   await page.reload();
@@ -192,7 +231,7 @@ await step('Found it → toast with Undo; Undo restores the spot and Find (R31)'
   return `status ${spots[0].status}, guided by ${spots[0].guidanceMode}`;
 });
 await step('History: the found spot, then its details (R37)', async () => {
-  await page.getByRole('button', { name: 'Menu' }).click();
+  await page.getByRole('button', { name: 'Menu', exact: true }).click();
   await page.getByRole('button', { name: 'History' }).click();
   await see('Sat 12 Dec');
   await shot('06-history');
@@ -220,8 +259,40 @@ await step('Import the backup: summary, Replace with a second confirm (R39)', as
   await page.getByRole('button', { name: 'Replace', exact: true }).click();
   await see('Imported 1 spots.');
 });
+await step('Back and overlays: Cancel on the confirm, then one Back closes Import; Back closes one layer at a time (A16, acceptance 10)', async () => {
+  const file = join(out, 'walkthrough-backup.json');
+  await page.locator('input[type=file]').setInputFiles(file);
+  await see('This backup holds 1 spots');
+  await page.getByRole('button', { name: 'Replace my data' }).click();
+  await see('Replace deletes the 1 spots');
+  // Only the topmost overlay can be reached: the Import dialog beneath is inert.
+  const lowerInert = await page.evaluate(() => document.querySelector('[role=dialog]')?.hasAttribute('inert'));
+  if (!lowerInert) throw new Error('Import dialog beneath the confirm is not inert');
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel', exact: true }).click();
+  await see('This backup holds 1 spots');
+  // Cancel took its history entry with it, so the next Back closes Import itself.
+  await page.goBack();
+  await wait(300);
+  if (await page.getByText(loose('This backup holds 1 spots')).count()) throw new Error('after Cancel, one Back did not close Import');
+  if (!page.url().endsWith('#/settings')) throw new Error(`left Settings: ${page.url()}`);
+  await page.locator('input[type=file]').setInputFiles(file);
+  await see('This backup holds 1 spots');
+  await page.getByRole('button', { name: 'Replace my data' }).click();
+  await see('Replace deletes the 1 spots');
+  await page.goBack();
+  await wait(300);
+  if (await page.getByText(loose('Replace deletes the 1 spots')).count()) throw new Error('confirm still open after Back');
+  await see('This backup holds 1 spots');
+  await page.goBack();
+  await wait(300);
+  if (await page.getByText(loose('This backup holds 1 spots')).count()) throw new Error('Import still open after the second Back');
+  if (!page.url().endsWith('#/settings')) throw new Error(`left Settings: ${page.url()}`);
+  return 'Cancel → one Back closes Import; Back: confirm, then Import; still on #/settings';
+});
 await step('Colours: Dark, kept after a reload; back to System (DESIGN_SYSTEM §2)', async () => {
   await page.getByRole('radio', { name: 'Dark' }).click();
+  // The setting is written first and shown after (A14), so wait for it before reloading.
+  await page.waitForFunction(() => document.documentElement.getAttribute('data-theme') === 'dark');
   await page.reload();
   const theme = await page.evaluate(() => document.documentElement.getAttribute('data-theme'));
   if (theme !== 'dark') throw new Error(`data-theme ${theme}`);
@@ -247,6 +318,27 @@ await step('Chrome reports the app as installable (5.12)', async () => {
   await pctx.close();
   if (r.installabilityErrors.length) throw new Error(JSON.stringify(r.installabilityErrors));
   return 'no installability errors';
+});
+await step('Back from About → Settings → main, then Back leaves the app (A11, finding 7)', async () => {
+  const p2 = await ctx.newPage();
+  try {
+    await p2.goto('about:blank');
+    await p2.goto(`${base}#/`);
+    await p2.getByRole('button', { name: 'Menu', exact: true }).click();
+    await p2.getByRole('button', { name: 'Settings', exact: true }).click();
+    await p2.getByText('About', { exact: true }).click();
+    await p2.waitForURL(/#\/about$/);
+    await p2.getByRole('button', { name: 'Back', exact: true }).click();
+    await p2.waitForURL(/#\/settings$/);
+    await p2.getByRole('button', { name: 'Back', exact: true }).click();
+    await p2.waitForURL(/#\/$/);
+    await p2.goBack();
+    await p2.waitForTimeout(300);
+    if (p2.url() !== 'about:blank') throw new Error(`one more Back went to ${p2.url()}`);
+    return 'About → Settings → main → left the app';
+  } finally {
+    await p2.close();
+  }
 });
 await step('Reset after its confirm: no spots, default settings (R40)', async () => {
   await page.goto(`${base}#/settings`);

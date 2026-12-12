@@ -8,11 +8,10 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const out = process.argv[2] ?? join(root, 'back-to-car-app_SOURCE.md');
 const SKIP_DIRS = new Set(['node_modules', 'dist', 'dist-store', 'shots', '.git', 'test-results']);
 const SKIP_FILES = new Set(['package-lock.json']);
+// 5.13 rev 2: CONTENT.md and the WMM test files are included, so a reviewer can run `npm run check`.
 const LEFT_OUT = {
-  'docs/CONTENT.md': 'step 04 output, unchanged copy',
-  'docs/PROTOCOL_SPEC.md': 'step 04 output, unchanged copy',
-  'tests/fixtures/WMM2025_TestValues.txt': "NOAA's test values, unchanged (100 lines of numbers)",
-  'tests/fixtures/WMM2025_report_testvalues.txt': 'test values from the WMM2025 technical report (12 lines)',
+  'docs/PROTOCOL_SPEC.md': 'step 04 output, unchanged copy; the reviewer has it',
+  'docs/REVIEW_TRIAGE.md': 'step 04 review triage, unchanged copy',
 };
 const LANG = { '.ts': 'ts', '.tsx': 'tsx', '.mjs': 'js', '.js': 'js', '.json': 'json', '.css': 'css', '.html': 'html', '.svg': 'xml', '.md': 'markdown', '.COF': 'text', '': 'text' };
 
@@ -29,8 +28,8 @@ const all = walk(root).filter((f) => !SKIP_FILES.has(f) && !f.endsWith('_SOURCE.
 const binary = all.filter((f) => /\.(png|ico|webp|jpg)$/i.test(f));
 const text = all.filter((f) => !binary.includes(f) && !(f in LEFT_OUT));
 
-let md = `Project: back-to-car | Step: 05 | Date: 2026-12-12 | Model: Claude Opus 5.5\n\n# Back to Car: all source in one file\n\n`;
-md += `For a reviewer. ${text.length} text files below, in folder order. Not included: \`node_modules\`, builds, \`package-lock.json\`; images (${binary.join(', ')}); `;
+let md = `Project: back-to-car | Step: 05 (rev 2) | Date: 2026-12-12 | Model: Claude Opus 5.5\n\n# Back to Car: all source in one file\n\n`;
+md += `For a reviewer. ${text.length} text files below, in folder order. To run the checks: write each file back to its path, then \`npm install\` and \`npm run check\` (the missing PNGs only warn). Not included: \`node_modules\`, builds, \`package-lock.json\`; images (${binary.join(', ')}); `;
 md += Object.entries(LEFT_OUT).map(([f, why]) => `\`${f}\` (${why})`).join('; ') + '.\n\n## Files\n\n';
 md += text.map((f) => `- \`${f}\``).join('\n') + '\n';
 for (const f of text) {

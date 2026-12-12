@@ -23,12 +23,13 @@ export function TestPanel() {
   };
   return (
     <section className="max-h-[30dvh] shrink-0 overflow-y-auto border-t border-line bg-card px-3 py-2 font-mono text-[13px] leading-tight" aria-label={t('testing.panel')}>
-      <div className="flex items-start gap-3">
-        <dl className="grid flex-1 grid-cols-3 gap-x-3 gap-y-0.5">
+      <div className="flex flex-wrap items-start gap-3">
+        {/* Wraps instead of fixed columns, so nothing overprints at large text. */}
+        <dl className="flex min-w-[10rem] flex-1 flex-wrap gap-x-4 gap-y-0.5">
           {values.map(([k, v]) => (
-            <div key={k} className="flex justify-between gap-1">
+            <div key={k} className="flex min-w-0 max-w-full gap-1">
               <dt className="text-muted">{k}</dt>
-              <dd className="tnum">{v}</dd>
+              <dd className="tnum min-w-0 break-all">{v}</dd>
             </div>
           ))}
         </dl>

@@ -155,13 +155,14 @@ export class RealSensors implements SensorHub {
     }
   }
 
-  async requestSensorPermission(): Promise<void> {
+  async requestSensorPermission(): Promise<'granted' | 'denied' | 'unknown'> {
     const D = (globalThis as { DeviceOrientationEvent?: DOEWithPermission }).DeviceOrientationEvent;
-    if (!D || typeof D.requestPermission !== 'function') return;
+    if (!D || typeof D.requestPermission !== 'function') return 'granted';
     try {
       this.sensorPermission = (await D.requestPermission()) === 'granted' ? 'granted' : 'denied';
+      return this.sensorPermission;
     } catch {
-      /* needs a tap; the next touch asks again (R3) */
+      return 'unknown'; // needs a tap; the next touch asks again (R3)
     }
   }
 

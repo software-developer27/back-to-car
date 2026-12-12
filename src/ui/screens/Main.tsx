@@ -1,5 +1,5 @@
-// The one main route; its content follows the state (PROTOCOL_SPEC 2, 3).
-import { useState, type CSSProperties, type ReactNode } from 'react';
+// The one main route; its content follows the state (PROTOCOL_SPEC 2, 3, revision 2).
+import { useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { tu as t, type StringKey } from '../../data/content';
 import { useRt, STORE_BUILD } from '../../state/context';
@@ -10,6 +10,7 @@ import { MenuIcon } from '../components/Icons';
 import { ArrowView, AccuracyRing, CloseView } from '../components/Drawings';
 import { MeterBlock, MeterChips, MeterPill, MeterSheet } from '../components/Meter';
 import { Sheet } from '../components/Sheet';
+import { releaseTopOverlay } from '../overlays';
 import { TestPanel } from '../components/TestPanel';
 
 export function MainScreen() {
@@ -23,7 +24,7 @@ export function MainScreen() {
       <div className="relative flex min-h-0 flex-1 flex-col">
         {mode === 'park' && <ParkView onMenu={openMenu} />}
         {(mode === 'saving' || mode === 'exit') && <SavingView />}
-        {mode === 'saved' && <SavedView onMenu={openMenu} />}
+        {mode === 'saved' && <SavedView onMenu={openMenu} onMeter={() => setMeter(true)} />}
         {mode === 'find' && <FindView onMenu={openMenu} onMeter={() => setMeter(true)} />}
       </div>
       {!STORE_BUILD && rt.settings.testing.panel && <TestPanel />}
@@ -48,12 +49,19 @@ function TopBar({ onMenu, children }: { onMenu?: () => void; children?: ReactNod
   );
 }
 
+/** In-memory mode (R42): first banner on every main state, no ×. */
+function StorageBanner() {
+  const rt = useRt();
+  return rt.engine.noStorage ? <Banner msg={{ key: 'error.noStorage' }} /> : null;
+}
+
 function MenuSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const nav = useNavigate();
+  // Menu links replace the menu's own history entry, with no timer (section 2, revision 2).
   const go = (path: string) => {
+    releaseTopOverlay();
     onClose();
-    // Let the sheet's history entry pop first.
-    setTimeout(() => nav(path), 30);
+    nav(path, { replace: true });
   };
   const items: [StringKey, string][] = [
     ['menu.history', '/history'],
@@ -78,29 +86,34 @@ function MenuSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
 function ParkView({ onMenu }: { onMenu: () => void }) {
   const rt = useRt();
   const e = rt.engine;
-  const style = { '--r': 'min(35vw, 160px)' } as CSSProperties;
+  // A flex column that scrolls when needed (3.2 revision 2). The spacers put the button's centre
+  // near 58 % of the height at normal text size; at large text they shrink to nothing.
   return (
     <>
       <TopBar onMenu={onMenu} />
-      <div className="relative flex-1" style={style}>
-        <div className="absolute inset-x-4 top-1 z-10 flex flex-col gap-2">
-          {e.parkBanner === 'location' && <Banner msg={{ key: 'banner.location' }} />}
-          {e.parkBanner === 'noGeolocation' && <Banner msg={{ key: 'banner.noGeolocation' }} />}
-          {e.parkMessage && <Banner msg={e.parkMessage} />}
-        </div>
+      <main className="flex min-h-0 flex-1 flex-col items-center gap-4 overflow-y-auto px-4 pb-6">
+        {(e.noStorage || e.parkBanner || e.parkMessage) && (
+          <div className="flex w-full flex-col gap-2">
+            <StorageBanner />
+            {e.parkBanner === 'location' && <Banner msg={{ key: 'banner.location' }} />}
+            {e.parkBanner === 'noGeolocation' && <Banner msg={{ key: 'banner.noGeolocation' }} />}
+            {e.parkMessage && <Banner msg={e.parkMessage} />}
+          </div>
+        )}
+        <div className="min-h-0 grow-[5]" aria-hidden="true" />
         <button
           type="button"
           onClick={() => rt.send('tapPark')}
-          className="absolute left-1/2 top-[58%] flex -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-accent px-6 text-center text-[28px] font-bold leading-tight text-on-accent shadow-lg active:brightness-95"
-          style={{ width: 'calc(var(--r) * 2)', height: 'calc(var(--r) * 2)' }}
+          className="flex aspect-square w-[min(70vw,320px)] shrink-0 items-center justify-center rounded-full bg-accent px-6 text-center text-[28px] font-bold leading-tight text-on-accent shadow-lg active:brightness-95"
         >
           {t('park.button')}
         </button>
-        <div className="absolute inset-x-6 flex flex-col items-center gap-2 text-center" style={{ top: 'calc(58% + var(--r) + 20px)' }}>
+        <div className="flex flex-col items-center gap-2 px-2 text-center">
           <p>{t('park.line')}</p>
           {e.env.geoPermission === 'prompt' && <p className="text-muted">{t('park.firstUse')}</p>}
         </div>
-      </div>
+        <div className="min-h-0 grow-[2]" aria-hidden="true" />
+      </main>
     </>
   );
 }
@@ -118,6 +131,7 @@ function SavingView() {
         <h1 className="text-[22px] font-semibold">{t(v.isExit ? 'saving.exitTitle' : 'saving.title')}</h1>
       </header>
       <main className="flex min-h-0 flex-1 flex-col items-center gap-4 overflow-y-auto px-5 py-3">
+        <StorageBanner />
         <p className="tnum text-[24px] font-semibold" aria-live="polite">
           {t(v.status.key, v.status.vars)}
         </p>
@@ -133,7 +147,7 @@ function SavingView() {
           <div className="flex w-full flex-col gap-2">
             <p className="text-muted">{t('saving.meterLabel')}</p>
             <MeterChips withClear />
-            {end !== null && <p className="tnum font-semibold">{t('meter.ends', { time: fmtTime(end) })}</p>}
+            {end !== null && <p className="tnum font-semibold">{t(end <= rt.clock.now() ? 'meter.ended' : 'meter.ends', { time: fmtTime(end) })}</p>}
           </div>
         )}
       </main>
@@ -153,14 +167,17 @@ function SavingView() {
 
 const INFO_OUTCOMES: StringKey[] = ['saved.exitUpdated'];
 
-function SavedView({ onMenu }: { onMenu: () => void }) {
+function SavedView({ onMenu, onMeter }: { onMenu: () => void; onMeter: () => void }) {
   const rt = useRt();
   const v = rt.engine.savedView();
   if (!v) return null;
+  const meterSet = rt.engine.meterEnd() !== null;
   return (
     <>
-      <TopBar onMenu={onMenu} />
+      {/* Once a meter is set, its pill sits in the top bar as on Find and opens the meter sheet (R32 revision 2). */}
+      <TopBar onMenu={onMenu}>{meterSet && <MeterPill onOpen={onMeter} />}</TopBar>
       <main className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 pb-3">
+        <StorageBanner />
         <h1 className="tnum text-[28px] font-bold leading-tight">{t(v.title.key, v.title.vars)}</h1>
         {v.outcome && <Banner msg={v.outcome} tone={INFO_OUTCOMES.includes(v.outcome.key) ? 'info' : 'warn'} />}
         {v.saveHere && (
@@ -214,7 +231,7 @@ function FindView({ onMenu, onMeter }: { onMenu: () => void; onMeter: () => void
           ) : v.close ? (
             <>
               <div className="aspect-square w-[min(80vw,340px)] shrink-0">
-                <CloseView radiusM={v.close.radiusM} grey={v.grey} label={t('a11y.closeView', { n: v.close.n })} />
+                <CloseView radiusM={v.close.radiusM} grey={v.grey} northUp={v.close.northUp} label={t('a11y.closeView', { n: v.close.n })} />
               </div>
               <p className="text-center text-[24px] font-semibold leading-snug">{t('close.text', { n: v.close.n })}</p>
               <p className="text-center text-muted">{t('close.still')}</p>
@@ -229,7 +246,7 @@ function FindView({ onMenu, onMeter }: { onMenu: () => void; onMeter: () => void
                   {v.sentence ? t(`find.walk.${v.sentence}` as StringKey) : t(v.standing!.key, v.standing!.vars)}
                 </p>
               )}
-              <p className="tnum text-[clamp(48px,18vw,72px)] font-bold leading-none" aria-hidden="true">
+              <p className="tnum text-[clamp(48px,18vw,72px)] font-bold leading-[1.2]" aria-hidden="true">
                 {v.distText}
               </p>
               {v.meta && <p className="tnum text-[22px] text-muted">{t(v.meta.key, v.meta.vars)}</p>}

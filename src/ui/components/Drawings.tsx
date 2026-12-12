@@ -6,6 +6,7 @@ import { useRtStatic } from '../../state/context';
 import { tu as t } from '../../data/content';
 
 const R = 96;
+const RIM = 96; // Close view rim radius in SVG units
 const pt = (deg: number, r: number) => {
   const a = (deg * Math.PI) / 180;
   return [r * Math.sin(a), -r * Math.cos(a)];
@@ -66,7 +67,7 @@ export function ArrowView({ wedge, grey, hasAngle, label }: { wedge: number | nu
 }
 
 /** To-scale view of the last metres: you in the centre, the car's ±m circle (5.6, R25). */
-export function CloseView({ radiusM, grey, label }: { radiusM: number; grey: boolean; label: string }) {
+export function CloseView({ radiusM, grey, northUp, label }: { radiusM: number; grey: boolean; northUp: boolean; label: string }) {
   const rt = useRtStatic();
   const car = useRef<SVGGElement>(null);
   const circ = useRef<SVGCircleElement>(null);
@@ -76,10 +77,10 @@ export function CloseView({ radiusM, grey, label }: { radiusM: number; grey: boo
     const loop = () => {
       const geo = rt.engine.closeGeometry();
       if (geo && car.current && circ.current) {
-        const s = 92 / geo.radiusM;
-        // Without any heading yet, draw north-up.
-        const ang = geo.angle ?? 0;
-        const [x, y] = pt(ang, geo.d * s);
+        // The scale uses the rim as drawn, so close.scale on the rim is exact (3.2 revision 2).
+        const s = RIM / geo.radiusM;
+        // Heading-up, or north-up by the car's bearing before any heading (A5).
+        const [x, y] = pt(geo.angle, geo.d * s);
         car.current.setAttribute('transform', `translate(${x.toFixed(2)} ${y.toFixed(2)})`);
         circ.current.setAttribute('r', Math.max(4, geo.c * s).toFixed(2));
       }
@@ -96,16 +97,23 @@ export function CloseView({ radiusM, grey, label }: { radiusM: number; grey: boo
           <circle r={96} />
         </clipPath>
       </defs>
-      <circle r={96} fill="var(--card)" stroke="var(--edge)" strokeWidth={1.5} />
-      <circle r={48} fill="none" stroke="var(--line)" strokeWidth={1} strokeDasharray="3 5" />
+      <circle r={RIM} fill="var(--card)" stroke="var(--edge)" strokeWidth={1.5} />
+      <circle r={RIM / 2} fill="none" stroke="var(--line)" strokeWidth={1} strokeDasharray="3 5" />
       <g clipPath="url(#cv-clip)">
         <g ref={car}>
           <circle ref={circ} r={20} fill="var(--accent-soft)" stroke={accent} strokeWidth={3} />
           <circle r={6} fill={accent} />
         </g>
       </g>
-      {/* the way the phone points */}
-      <path d="M0 -99 L-7 -88 L7 -88 Z" fill="var(--ink)" />
+      {northUp ? (
+        // North-up before any heading: N at the top rim instead of the phone notch.
+        <text x={0} y={-80} textAnchor="middle" fontSize={14} fontWeight={700} fill="var(--ink)">
+          {t('close.north')}
+        </text>
+      ) : (
+        // the way the phone points
+        <path d="M0 -99 L-7 -88 L7 -88 Z" fill="var(--ink)" />
+      )}
       {/* you */}
       <circle r={10} fill="var(--paper)" />
       <circle r={7} fill="var(--ink)" />

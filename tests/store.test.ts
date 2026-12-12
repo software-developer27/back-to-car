@@ -78,3 +78,33 @@ test('R39: replaceAll swaps spots and settings in one transaction; putSpots adds
   l = await new IdbStore().load();
   assert.equal(l.spots.length, 2);
 });
+
+import { StorageUnavailable } from '../src/storage/store';
+
+test('R42 A10: IndexedDB that cannot be opened throws StorageUnavailable (in-memory mode), not RecoveryNeeded', async () => {
+  const open = indexedDB.open;
+  (indexedDB as { open: unknown }).open = () => {
+    throw new DOMException('The operation is insecure.', 'SecurityError');
+  };
+  try {
+    await assert.rejects(new IdbStore().load(), (e: unknown) => e instanceof StorageUnavailable);
+  } finally {
+    (indexedDB as { open: unknown }).open = open;
+  }
+});
+
+test('R42 A10: Start again closes our connection, deletes and waits; another tab blocking it → "blocked"', async () => {
+  await fresh();
+  const s = new IdbStore();
+  await s.putSpot(makeSpot());
+  assert.equal(await s.destroy(), 'ok');
+  assert.deepEqual((await new IdbStore().load()).spots, []);
+  // A connection from another tab that does not close on request:
+  const other = await new Promise<IDBDatabase>((res) => {
+    const r = indexedDB.open(DB_NAME);
+    r.onsuccess = () => res(r.result);
+  });
+  other.onversionchange = null;
+  assert.equal(await new IdbStore().destroy(), 'blocked');
+  other.close();
+});

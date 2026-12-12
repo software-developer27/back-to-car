@@ -4,7 +4,7 @@ import { useRt } from '../../state/context';
 import { Button } from '../components/Button';
 import { ConfirmDialog } from '../components/Sheet';
 
-/** R42: saved data cannot be read → Download raw copy, then Start again. Never a loop. */
+/** R42: saved data opens but fails the check → Download raw copy, then Start again. Never a loop. */
 export function RecoveryScreen() {
   const rt = useRt();
   const [confirm, setConfirm] = useState(false);
@@ -13,6 +13,11 @@ export function RecoveryScreen() {
       <h1 className="text-[26px] font-bold leading-tight">{t('recovery.title')}</h1>
       <p>{t('recovery.text')}</p>
       <Button onClick={() => rt.downloadRaw()}>{t('recovery.download')}</Button>
+      {rt.recoveryBlocked && (
+        <p role="alert" className="text-warn">
+          {t('recovery.blocked')}
+        </p>
+      )}
       <Button variant="secondary" onClick={() => setConfirm(true)}>
         {t('recovery.reset')}
       </Button>

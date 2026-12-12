@@ -4,6 +4,11 @@ Project: back-to-car | Step: 04 | Date: 2026-12-12 | Model: Claude Opus 5.5
 
 Every text the app shows, in the order you meet it. PROTOCOL_SPEC.md (same folder) says when each one appears (rules R1–R45).
 
+**Revision 2 (2026-12-12), after the Gemini review:**
+- Five new keys, marked `[rev 2]`: `close.north`, `meter.ended`, `import.summaryNoDate`, `recovery.blocked`, and the test panel label `wmm`.
+- `error.noStorage` now has a defined use: the first banner in in-memory mode (PROTOCOL_SPEC R42).
+- No other text changed.
+
 **How to read**
 
 - **Key:** the name the code uses in `src/data/content.ts`. Change the text freely; keep the key.
@@ -110,6 +115,7 @@ The meter chips are in section 1.7.
 | `close.text` | Your car is probably within about {n} m. Look around. | BP 1.10 |
 | `close.still` | Stand still a moment for a better fix. | BP 1.10; S04 §III-B |
 | `close.scale` | {n} m | AI idea (the view's radius, on the rim) |
+| `close.north` | N | `[rev 2]` Top rim of a north-up view before any heading (R25, 3.2); the build's Deviation 16 |
 
 ### 1.6 Found it
 
@@ -136,6 +142,7 @@ The meter chips are in section 1.7.
 | `meter.pill.up` | Time is up | BP 1.10 |
 | `meter.pill.upAgo` | Time is up · {ago} ago | BP 1.9 |
 | `meter.ends` | Ends {time} | AI idea |
+| `meter.ended` | Ended {time} | `[rev 2]` Replaces `meter.ends` once time is up (R33); review idea 4 |
 | `meter.timeUp` | Time is up. | AI idea (short message at 0) |
 | `meter.sheet.title` | Parking meter | AI idea |
 | `meter.other.title` | Meter time | AI idea |
@@ -155,7 +162,7 @@ The meter chips are in section 1.7.
 
 ### 1.8 Banners
 
-In priority order (R28). Only one shows at a time.
+In priority order (R28). Only one shows at a time. `[rev 2]` Before all of these comes `error.noStorage` (section 9), when the app runs on in-memory storage.
 
 | Key | Text | Basis |
 |---|---|---|
@@ -328,6 +335,7 @@ Not in a store build (R43).
 |---|---|---|
 | `import.title` | Import backup | ENGINE_PATTERNS §2 |
 | `import.summary` | This backup holds {n} spots ({active} current), exported {dateLong}. | AI idea |
+| `import.summaryNoDate` | This backup holds {n} spots ({active} current). | `[rev 2]` When `exportedAt` is missing or invalid (5.11) |
 | `import.replace` | Replace my data | ENGINE_PATTERNS §2 |
 | `import.merge` | Merge | ENGINE_PATTERNS §2 |
 | `import.cancel` | Cancel | — |
@@ -463,6 +471,7 @@ Only with Settings → Testing → Test panel on (R44). The panel uses the same 
 | `car`, `you`, `comb` | ±m of the car, of you, combined | m |
 | `mag`, `true` | Compass heading before and after the declination | degrees |
 | `decl` | Declination used | degrees, east positive |
+| `wmm` | Magnetic model `[rev 2]` | ok or outdated (after 2029) |
 | `trueN` | True-north correction | on or off |
 | `walk` | Walking direction | degrees |
 | `diff` | Compass (true) minus walking direction | degrees |
@@ -518,7 +527,8 @@ id,status,saved_at,found_at,parked_min,lat,lon,accuracy_m,fix_time,fixes_used,me
 | `recovery.download` | Download raw copy | ENGINE_PATTERNS §2 |
 | `recovery.reset` | Start again | AI idea |
 | `recovery.resetConfirm` | Start again with empty data? Download the raw copy first if you have not. | AI idea (R42) |
-| `error.noStorage` | This browser can't store data here. Spots are lost when you close the app. | AI idea |
+| `recovery.blocked` | Close Back to Car in other tabs, then tap Start again. | `[rev 2]` When another tab blocks the delete (R42) |
+| `error.noStorage` | This browser can't store data here. Spots are lost when you close the app. | AI idea; `[rev 2]` first banner on every main state in in-memory mode (R42, R28) |
 | `error.saveFailed` | Could not save the spot. Try again. | AI idea |
 | `error.generic` | Something went wrong. Try again. | AI idea |
 
