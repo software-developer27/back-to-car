@@ -3,13 +3,21 @@ import { SessionEngine, type Effect, type EngineEvent } from '../engine/session'
 import type { BannerId } from '../engine/banners';
 import type { Settings, Spot } from '../engine/types';
 import { defaultSettings } from '../engine/types';
-import { checkBackup, makeBackup, mergeSpots, enforceOneActive, type Backup } from '../engine/backup';
+import { checkBackup, makeBackup, mergeSpots, enforceOneActive, normaliseSpot, type Backup, type CheckResult } from '../engine/backup';
 import { spotsToCsv, csvFileName, backupFileName, rawFileName } from '../engine/csv';
 import { isoLocal, parseIso } from '../engine/format';
 import type { StringKey, Vars } from '../data/content';
 import { MemoryStore, RecoveryNeeded, mirrorColours, type Store } from '../storage/store';
 import type { Clock, SensorHub } from '../sensors/types';
 import { downloadFile } from './download';
+import { AlarmLoop, type ToneMaker, type AlarmSoundId } from './alarm';
+import { PushScheduler, type PushApi } from './push';
+
+/** Revision 3, finding 11: a backup is a few KB; anything this big is not one and is not read. */
+export const MAX_IMPORT_BYTES = 20 * 1024 * 1024;
+/** Revision 3 (your note 2): longer vibration for the meter alarm. One cycle of the end alarm, and the "soon" pattern. */
+export const VIBRATE_END = [700, 300, 700];
+export const VIBRATE_SOON = [400, 200, 400];
 
 export interface Toast {
   id: number;
@@ -28,6 +36,10 @@ export interface RuntimeDeps {
   download?: typeof downloadFile;
   /** Store build (R43): the engine always runs with the default testing switches. */
   storeBuild?: boolean;
+  /** Meter alarm sounds (revision 3); tests pass a silent one. */
+  tones?: ToneMaker;
+  /** Closed-app alarm through the optional push server (revision 3); absent when not configured. */
+  push?: PushApi | null;
 }
 
 export class AppRuntime {
@@ -37,6 +49,12 @@ export class AppRuntime {
   /** The settings as stored (a store build stores testing switches but does not use them). */
   settings: Settings = defaultSettings(isoLocal(Date.now()));
   toast: Toast | null = null;
+  /** Revision 3, finding 8: a plain notice shown next to an open Undo toast instead of replacing it. */
+  notice: Toast | null = null;
+  /** The meter alarm dialog (revision 3): open from the end alarm until Stop. */
+  alarm: { end: number } | null = null;
+  readonly alarmLoop: AlarmLoop;
+  readonly push: PushScheduler | null;
   announcement = '';
   persisted: boolean | null = null;
   recoveryRaw: unknown = null;
@@ -53,8 +71,9 @@ export class AppRuntime {
   private tickTimer: ReturnType<typeof setInterval> | null = null;
   private deleted: { spot: Spot; until: number } | null = null;
   private toastSeq = 0;
-  private resyncing = false;
   private listening = false;
+  /** Spot writes run one after the other, so a retry never overtakes a later write (finding 2). */
+  private writeChain: Promise<void> = Promise.resolve();
   private readonly download: typeof downloadFile;
   private readonly storeBuild: boolean;
 
@@ -67,6 +86,8 @@ export class AppRuntime {
     this.engine = new SessionEngine({ declination: deps.declination, random: deps.random ?? Math.random, wmmOutdated: deps.wmmOutdated });
     this.download = deps.download ?? downloadFile;
     this.storeBuild = !!deps.storeBuild;
+    this.alarmLoop = new AlarmLoop(deps.tones ?? null);
+    this.push = deps.push ? new PushScheduler(deps.push, this.clock, () => this.store, () => this.notify()) : null;
   }
 
   /** What the engine runs with: a store build ignores stored or imported testing switches (R43). */
@@ -118,6 +139,7 @@ export class AppRuntime {
       this.notify();
     });
     this.phase = 'ready';
+    await this.push?.load();
     await this.initEngine();
     this.tickTimer ??= setInterval(() => this.dispatch({ type: 'tick', now: this.clock.now() }), 250);
   }
@@ -138,6 +160,8 @@ export class AppRuntime {
   stop(): void {
     if (this.tickTimer) clearInterval(this.tickTimer);
     this.tickTimer = null;
+    this.alarmLoop.stop();
+    this.push?.dispose();
     this.sensors.stopGps();
     this.sensors.stopCompass();
     this.sensors.releaseWake();
@@ -149,8 +173,10 @@ export class AppRuntime {
     const fx = this.engine.handle(ev);
     for (const f of fx) this.apply(f);
     if (this.toast && this.clock.now() > this.toast.until) this.toast = null;
+    if (this.notice && this.clock.now() > this.notice.until) this.notice = null;
     if (this.deleted && this.clock.now() > this.deleted.until) this.deleted = null;
     this.syncFoundToast();
+    this.push?.want(this.pushWanted());
     this.notify(ev.type !== 'orientation' && ev.type !== 'fix');
   }
 
@@ -186,6 +212,15 @@ export class AppRuntime {
       case 'vibrate':
         this.sensors.vibrate(f.ms);
         break;
+      case 'alarm':
+        if (f.kind === 'end') {
+          this.alarm = { end: f.end };
+          this.ring('loop');
+        } else {
+          this.ring('once');
+          this.showToast({ key: 'meter.alarm.soon', vars: { min: f.min } }, 8000);
+        }
+        break;
       case 'persist':
         // Asked inside the Park tap (R6, R41).
         this.sensors.persist().then((p) => {
@@ -199,13 +234,18 @@ export class AppRuntime {
           if (state === 'granted' || state === 'denied') this.dispatch({ type: 'sensorPermission', now: this.clock.now(), state });
         });
         break;
-      case 'save':
+      case 'save': {
         this.upsertLocal(f.spot);
-        this.store.putSpot(f.spot).catch(() => void this.onWriteFailed(!!f.isNew));
+        // Finding 1: the writer is never looser than the loader; a spot that would fail the
+        // check is kept in memory only, never written where it would open Recovery next time.
+        const clean = normaliseSpot(f.spot);
+        if (!clean) this.toMemory();
+        else this.queueWrite((st) => st.putSpot(f.spot));
         break;
+      }
       case 'delete':
         this.spots = this.spots.filter((s) => s.id !== f.id);
-        this.store.deleteSpot(f.id).catch(() => void this.onWriteFailed(false));
+        this.queueWrite((st) => st.deleteSpot(f.id));
         break;
       case 'download':
         this.download(f.name, f.mime, f.content);
@@ -220,26 +260,45 @@ export class AppRuntime {
   }
 
   /**
-   * 5.8: a failed write shows an error, and the screen goes back to what is stored. If the store
-   * cannot even be read any more, the app goes on in memory with what it has (R42).
+   * 5.8 revision 3 (finding 2): a spot write that fails is tried once more; if it fails again,
+   * storage refuses writes (a full phone, for example). Rolling the screen back would leave the
+   * person unable to save their car at all, so the app goes on in memory for this visit, keeps
+   * what is on screen and says so with error.noStorage on every main state (R42).
    */
-  private async onWriteFailed(isNew: boolean): Promise<void> {
-    if (this.resyncing) return;
-    this.resyncing = true;
-    try {
+  private queueWrite(op: (st: Store) => Promise<void>): void {
+    this.writeChain = this.writeChain.then(async () => {
       try {
-        const { spots, settings } = await this.store.load();
-        this.spots = spots;
-        this.settings = settings;
+        await op(this.store);
+        return;
       } catch {
-        this.useMemory(this.spots, this.settings);
+        /* try once more */
       }
-      this.clearUndo();
-      await this.initEngine();
-      this.showToast({ key: isNew ? 'error.saveFailed' : 'error.generic' }, 5000);
-    } finally {
-      this.resyncing = false;
+      await new Promise((r) => setTimeout(r, 250));
+      try {
+        await op(this.store);
+      } catch {
+        this.toMemory();
+      }
+    });
+  }
+
+  private toMemory(): void {
+    if (this.memoryMode) return;
+    this.useMemory(this.spots, this.settings);
+    this.dispatch({ type: 'storage', now: this.clock.now(), noStorage: true });
+  }
+
+  /** Back to what storage holds (after a failed Reset or Import); in memory if it cannot be read. */
+  private async resync(): Promise<void> {
+    try {
+      const { spots, settings } = await this.store.load();
+      this.spots = enforceOneActive(spots, isoLocal(this.clock.now())).spots;
+      this.settings = settings;
+    } catch {
+      this.useMemory(this.spots, this.settings);
     }
+    mirrorColours(this.settings.colours);
+    await this.initEngine();
   }
 
   private upsertLocal(s: Spot): void {
@@ -270,7 +329,11 @@ export class AppRuntime {
   }
 
   showToast(msg: { key: StringKey; vars?: Vars }, ms = 4000, action?: Toast['action'], extra?: Toast['extra']): void {
-    this.toast = { id: ++this.toastSeq, msg, extra, action, until: this.clock.now() + ms };
+    const t: Toast = { id: ++this.toastSeq, msg, extra, action, until: this.clock.now() + ms };
+    // Finding 8: a plain notice never hides an open Undo; it shows next to it.
+    const undoOpen = (this.toast?.action === 'undoFound' || this.toast?.action === 'undoDelete') && this.clock.now() <= this.toast.until;
+    if (!action && undoOpen) this.notice = t;
+    else this.toast = t;
     this.notify();
   }
   dismissToast(): void {
@@ -282,6 +345,7 @@ export class AppRuntime {
   private clearUndo(): void {
     this.deleted = null;
     this.toast = null;
+    this.notice = null;
     this.lastUndoSpotId = null;
   }
 
@@ -295,7 +359,52 @@ export class AppRuntime {
     this.dispatch({ type: 'setMeter', now: this.clock.now(), end });
   }
   touch(): void {
+    this.alarmLoop.unlock(); // sounds need a touch first (autoplay rules), like the buzz (R3)
     this.dispatch({ type: 'touch', now: this.clock.now() });
+  }
+
+  // ───────── meter alarm (revision 3) ─────────
+  private ring(mode: 'once' | 'loop'): void {
+    const s = this.engine.settings;
+    const vib = s.vibration && this.engine.env.canVibrate && this.engine.touched;
+    const pattern = mode === 'loop' ? VIBRATE_END : VIBRATE_SOON;
+    this.alarmLoop.start(s.alarmSound, mode, () => {
+      if (vib) this.sensors.vibrate(pattern);
+    });
+  }
+  stopAlarm(): void {
+    this.alarmLoop.stop();
+    this.sensors.vibrate(0);
+    this.alarm = null;
+    this.notify();
+  }
+  /** Settings: hear a sound before choosing it. */
+  previewSound(id: AlarmSoundId): void {
+    this.alarmLoop.unlock();
+    this.alarmLoop.start(id, 'once', () => {});
+  }
+
+  // ───────── closed-app alarm (revision 3, optional push server) ─────────
+  /** What the push server should be holding: the meter end and the lead, or nothing. */
+  private pushWanted(): { end: number; leadMin: number } | null {
+    if (!this.push || !this.settings.pushAlarm || this.phase !== 'ready') return null;
+    const spot = this.engine.spot;
+    const end = parseIso(spot?.meterEnd);
+    if (!spot || end === null) return null;
+    return { end, leadMin: this.settings.reminderLeadMin };
+  }
+  /** Turn the closed-app alarm on (asks Chrome for notifications, inside the tap) or off. */
+  async setPushAlarm(on: boolean): Promise<void> {
+    if (!this.push) return;
+    if (on) {
+      const r = await this.push.enable();
+      if (r !== 'ok') {
+        this.showToast({ key: r === 'denied' ? 'settings.pushAlarm.denied' : r === 'unsupported' ? 'settings.pushAlarm.unsupported' : 'settings.pushAlarm.failed' }, 6000);
+        return;
+      }
+    }
+    await this.updateSettings((x) => ({ ...x, pushAlarm: on }));
+    this.push.want(this.pushWanted());
   }
   visibility(visible: boolean): void {
     this.dispatch({ type: 'visibility', now: this.clock.now(), visible });
@@ -351,9 +460,22 @@ export class AppRuntime {
     return checkBackup(text);
   }
 
+  /** R39 revision 3 (finding 11): refuse files far too large to be a backup; a read error is "damaged". */
+  async readImport(file: { size: number; text(): Promise<string> }): Promise<CheckResult> {
+    if (file.size > MAX_IMPORT_BYTES) return { ok: false, error: 'import.errNotBackup' };
+    let text: string;
+    try {
+      text = await file.text();
+    } catch {
+      return { ok: false, error: 'import.errDamaged' };
+    }
+    return checkBackup(text);
+  }
+
   /** R39 Replace: deletes all spots and settings and writes the backup's. */
   async importReplace(b: Backup): Promise<void> {
     this.clearUndo();
+    await this.writeChain;
     const { spots } = enforceOneActive(b.spots, isoLocal(this.clock.now()));
     try {
       await this.store.replaceAll(spots, b.settings);
@@ -368,6 +490,7 @@ export class AppRuntime {
   /** R39 Merge: adds spots with new ids; known ids keep the later updatedAt; settings stay. */
   async importMerge(b: Backup): Promise<void> {
     this.clearUndo();
+    await this.writeChain;
     const m = mergeSpots(this.spots, b.spots, isoLocal(this.clock.now()));
     try {
       await this.store.putSpots(m.spots);
@@ -388,11 +511,14 @@ export class AppRuntime {
   async reset(): Promise<void> {
     this.clearUndo();
     this.dispatch({ type: 'init', now: this.clock.now(), spot: null, env: { ...(await this.sensors.env()), noStorage: this.memoryMode }, settings: this.engineSettings(this.settings) });
+    await this.writeChain; // no earlier write may land after the reset
     const s = defaultSettings(isoLocal(this.clock.now()));
     try {
       await this.store.reset();
       await this.store.putSettings(s);
     } catch {
+      // Finding 3: the screen follows what is stored, not what the failed Reset hoped for.
+      await this.resync();
       this.showToast({ key: 'error.generic' });
       return;
     }

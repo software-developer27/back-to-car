@@ -38,6 +38,15 @@ ok(sw.includes('index.html') && sw.includes('licences.txt'), 'service worker doe
 // R45: a new version waits; it takes over only when asked (Reload now) or at the next cold start.
 ok(sw.includes('SKIP_WAITING') && (sw.match(/skipWaiting/g) ?? []).length === 1, 'service worker skips waiting by itself (R45)');
 ok(!sw.includes('clientsClaim'), 'service worker claims open pages (R45)');
+// Revision 3 (R46): the closed-app alarm handler is loaded, and it makes no network requests.
+ok(sw.includes('push-sw.js'), 'service worker does not load push-sw.js (R46)');
+ok(existsSync(join(dist, 'push-sw.js')), 'push-sw.js missing');
+if (existsSync(join(dist, 'push-sw.js'))) ok(!/fetch\(|XMLHttpRequest|sendBeacon/.test(readFileSync(join(dist, 'push-sw.js'), 'utf8')), 'push-sw.js makes network requests');
+// connect-src: only the app itself, plus at most the one push server origin a build names (R46).
+if (csp) {
+  const connect = (csp[1].match(/connect-src ([^;]+)/) ?? [])[1]?.trim().split(/\s+/) ?? [];
+  ok(connect[0] === "'self'" && connect.length <= 2 && connect.slice(1).every((o) => /^https:\/\/[^/]+$/.test(o)), `connect-src allows more than the app and one push server: ${connect.join(' ')}`);
+}
 // No runtime caching of other sites (5.12).
 ok(!/registerRoute\(/.test(sw.replace(/NavigationRoute/g, '')) || !/https?:\/\//.test(sw), 'service worker caches other sites');
 

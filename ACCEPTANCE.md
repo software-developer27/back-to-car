@@ -1,16 +1,16 @@
-Project: back-to-car | Step: 05 (rev 2) | Date: 2026-12-12 | Model: Claude Opus 5.5
+Project: back-to-car | Step: 07 (rev 3) | Date: 2026-12-17 | Model: Claude Opus 5.5
 
-# Acceptance checklist (PROTOCOL_SPEC section 9, revision 2) with results
+# Acceptance checklist (PROTOCOL_SPEC section 9, revision 3) with results
 
 **Result:** pass = checked here and passed · fail · n/a = not applicable.
-**Checked by:** Unit = automated test with the injected clock and simulated sensors (`npm run check`, 159 tests) · Preview = preview mode in Chrome (`npm run shots`: 40 presets × light, dark and 200 % text, main states also at 200 % with the test panel; 153 page loads) · Walk = `npm run walkthrough` on the production build in desktop Chrome 158 with emulated location and a simulated compass (23 steps) · Repro = `scripts/repro-review.mjs`, the review's interface findings in Chrome · Build = `scripts/check-dist.mjs`.
+**Checked by:** Unit = automated test with the injected clock and simulated sensors (`npm run check`, 187 tests) · Preview = preview mode in Chrome (`npm run shots`: 43 presets × light, dark and 200 % text, main states also at 200 % with the test panel) · Walk = `npm run walkthrough` on the production build in desktop Chrome with emulated location and a simulated compass (24 steps) · Repro = `scripts/repro-review.mjs`, the step 05 review's interface findings in Chrome · Build = `scripts/check-dist.mjs` · Workers = the alarm server in Cloudflare's local runtime (`wrangler dev --local`) against a fake push service.
 **Phone:** what only your phone can show. Nothing could be run on a phone here, so every "Phone" part is still open. It is not a failure.
 
 | # | Line (short) | Result | Checked by | Phone, still open |
 |---|---|---|---|---|
 | 1 | Cold start → Park / Find; guiding starts without a tap when location is allowed (R1, R2) | pass | Unit (R1, R2); Walk (first open, reload during Find) | Cold start on the phone; see README deviation 1 |
 | 2 | Storage asked in the Park tap; app killed after the first fix leaves an active spot (R6, R7, R41) | pass | Unit (R6, R7, R41; the store survives a new instance); Walk (IndexedDB holds the spot) | Kill the app right after the first fix |
-| 3 | Saving stops when ±10 m has held 3 s on fresh fixes in use, never on old or waiting fixes; 30 s, move, hidden; every case of the 5.2 Saving table; Done, Cancel (R8, R10) `[rev 2]` | pass | Unit (the 5.2 table row by row, the replay fixture, findings 1 and 2 reproduced first); Walk (stops by itself at ±6 m) | Saving and Hard places checks first (A1 changed saving) |
+| 3 | `[rev 3]` Saving runs at least 10 s; stops when ±10 m has held 5 s and the best ±m has not improved for 3 s, never on old or waiting fixes; 45 s with a fix, 30 s without; move, hidden; every case of the 5.2 Saving table incl. Network correction and Still improving; Done, Cancel (R8, R10) | pass | Unit (the 5.2 table row by row, the replay fixture); Walk ("hold still" shown, Car saved after 10.6 s at ±6 m, not before 10 s) | Saving and Hard places checks first: is the spot better than in 1.1.0? |
 | 4 | ±m never below the best fix, methods A and B; method B test vector (R9) | pass | Unit | — |
 | 5 | All fixes above ±30 m → rough, `saved.weak`, Save here for 30 min, then hidden (R11, R13, R14) | pass | Unit; Preview (saved-weak, find-rough-save-here, find-rough-late) | — |
 | 6 | Moving off within 10 s at ±45 m → `saved.moved`, no Save here; no fix in 30 s → `park.noPosition` (R11, R12) | pass | Unit; Preview (saved-moved, park-no-position) | — |
@@ -29,7 +29,7 @@ Project: back-to-car | Step: 05 (rev 2) | Date: 2026-12-12 | Model: Claude Opus 
 | 19 | Refused location → one message with Try again; never asks again by itself (R2, R28) | pass | Unit; Preview (park-location-refused) | Refuse on the phone once |
 | 20 | GPS, compass, screen-on start on Find and when visible; stop on leaving, also for History, Settings, Tips, About; start again on `#/`; screen-on released after 10 min idle; refusal → `banner.screen` (R17, R27) `[rev 2]` | pass | Unit (A3, finding 13 reproduced first); Walk (compass listeners: 0 on Tips, 1 back on Find); Repro (finding 13 absent) | Screen stays on; turns off after 10 min idle; compass stops on Settings |
 | 21 | One banner at a time in R28's order; × hides; storage and location banners have no ×; after a 10 s hide or with a fix older than 30 s → `find.waiting`, no arrow, distance or buzz (R4, R28, R29) `[rev 2]` | pass | Unit (finding 4 reproduced first; A10 storage banner first, no ×); Preview (find-far, find-waiting) | Lock the phone for a minute on Find |
-| 22 | Meter keeps its end through a reload; Other 1–1440 min or an end time; "Time is up · N min ago" with `meter.ended`; end buzz once; on Car saved change or clear, with `meter.remind.changed` after Remind me (R5, R32, R33, R35) `[rev 2]` | pass | Unit (A11, A12, A18, E4 reproduced first); Walk (pill on Car saved → sheet → 2 h → No meter keeps the note; Other with 0 → the app's message; reload keeps the meter); Repro (finding 6 absent); Preview (saved-meter-reminder, find-time-up) | End buzz once with the screen on |
+| 22 | Meter keeps its end through a reload; Other 1–1440 min or an end time (`[rev 3]` also on daylight-saving days); "Time is up · N min ago" with `meter.ended`; `[rev 3]` end alarm once; on Car saved change or clear, with `meter.remind.changed` after Remind me (R5, R32, R33, R35) | pass | Unit (A11, A12, A18, E4 reproduced first); Walk (pill on Car saved → sheet → 2 h → No meter keeps the note; Other with 0 → the app's message; reload keeps the meter); Repro (finding 6 absent); Preview (saved-meter-reminder, find-time-up) | End buzz once with the screen on |
 | 23 | Both calendar-file forms: CRLF, ≤ 75 octets, UTC Z times, UID, DTSTAMP, VALARM, lead from Settings, no location (R34, R36, 5.9) | pass | Unit (+ the spec's 442-byte example byte for byte); Walk (two files downloaded) | Meter reminder check from the brief: import, alarm form A or B |
 | 24 | CSV and JSON names; Replace restores identical data; Merge handles duplicates and two current spots; Reset; Reset and Import end Undo; the schemaVersion 0 file is rejected (R38–R40, 5.11) `[rev 2]` | pass | Unit (A9, A15, finding 15 reproduced first); Walk (export, import with Replace, Reset) | — |
 | 25 | Data that fails the check → Recovery, raw copy first; storage that cannot open, or still fails after Start again → in-memory mode with `error.noStorage`, never Recovery again (R42) `[rev 2]` | pass | Unit (finding 3: StorageUnavailable, Start again waits for the delete, another tab blocking → `recovery.blocked`); Preview (recovery) | — |
@@ -37,11 +37,21 @@ Project: back-to-car | Step: 05 (rev 2) | Date: 2026-12-12 | Model: Claude Opus 
 | 27 | Installable; standalone and portrait; a new version waits for the next cold start (R45, 5.12) | pass here | Walk (Chrome reports no installability errors); Build (manifest; the service worker skips waiting only when asked) | Install; update while Find is open |
 | 28 | Store build: no Testing section, preview mode or Inspector, no developer text; ignores testing switches from storage or a backup; the test panel writes nothing (R43, R44) `[rev 2]` | pass | Build (`check:store`); Unit (A14, finding 9; R44) | — |
 | 29 | Every preset at 375 px, light and dark and 200 % text: no clipping, overlap or vertical overflow (5.13); Park scrolls; focus rings; labels; `gap` (3.2) `[rev 2]` | pass | Preview: 153 page loads, no horizontal or vertical overflow in boxes that do not scroll, no console errors; Repro (finding 10 absent: at 200 % the banner no longer covers Park here, and the line below it scrolls into view). Park here centre at 57 % of the height at normal text. Line heights now grow with the text (README deviation 22) | The phone's largest text size |
+| 31 | `[rev 3]` Meter alarm on screen: "soon" at the lead time (sound, short vibration, notice), end alarm (dialog, sound and long vibration until Stop or 60 s); Off and Vibration off give the dialog only; Settings plays and keeps the sound (R33) | pass | Unit (alarm.test.ts with a silent tone maker); Preview (find-alarm, find-meter-soon); Walk (Beeps kept after a reload, Play) | Hear and feel the alarm on Find and Car saved; media volume |
+| 32 | `[rev 3]` Build without push settings: no switch, `connect-src 'self'`; with them: exactly that origin, switch shown, About says what is sent; lead and end scheduled, a change replaces them, Found it cancels; failures say so; the service worker's texts match CONTENT 8b (R46) | pass here | Unit; Build (both builds); Chrome on a push build (switch, `push-sw.js` served, About text, "Could not turn on the alarm" when Chrome's push service cannot be reached) | Deploy the server; the notification with the app closed, installed and not installed |
+| 33 | `[rev 3]` Server: only push-service addresses and 1–2 times within 25 h, from the app's origin; no subscription keys or plain tokens stored; one empty push with a valid VAPID header per time; nothing kept after the last; late pushes skipped; 410 forgets; 5xx retried (R46) | pass | Unit (alarm.test.ts); Workers (403 for another origin, 204 preflight, delete needs the token, lead push TTL 300 and end push TTL 900 received, VAPID signatures verified, a failed push retried) | — |
+| 34 | `[rev 3]` The Sonnet review's findings 1–5 and 8–11 fail on 1.1.0 and pass now; 6 and 7 checked in Chrome | pass | Unit (review3.test.ts: 10 of 11 failed on 1.1.0); Preview (find-save-here-hidden, toasts above the footer at 200 %) | TalkBack on a toast (finding 6) |
 | 30 | `npm run check` passes in a folder whose path has spaces; tests through `scripts/run-tests.mjs`; zip without `node_modules`, `dist`, a foreign lock file or logs | pass | Ran in `/tmp/folder with spaces/` from the zip after `npm ci`, and from `back-to-car-app_SOURCE.md` alone after `npm install` (PNGs missing → warnings only) | — |
 
-No line failed. Nothing is marked n/a. Lines 26 and 27 say "pass here": the desktop part passed; the spec checks them on the phone.
+No line failed. Nothing is marked n/a. Lines 26, 27 and 32 say "pass here": the desktop part passed; the spec checks them on the phone.
 
-## Review findings: reproduced first, then fixed
+## Revision 3: findings reproduced first, then fixed
+
+The Sonnet review's findings were written as tests (`tests/review3.test.ts`) and run against the 1.1.0 code first: 10 of the 11 tests failed (finding 11 because 1.1.0 had no guarded file read at all); the 11th, the 23-hour day of finding 9, passes on 1.1.0 too, so that behaviour was kept. Details and the decisions behind each fix: `FIX_REPORT.md`.
+
+## Revision 2 history
+
+### Step 05 review findings: reproduced first, then fixed
 
 As REVIEW_TRIAGE section 5 asks. Engine findings were written as tests and run against the version 1.0.0 code first: 36 tests failed, and `tests/runtime.test.ts` (findings 3, 9, 11b, 15a) did not load because the storage error type did not exist yet. Interface findings were reproduced in Chrome against the 1.0.0 build with `scripts/repro-review.mjs`.
 
@@ -67,14 +77,14 @@ As REVIEW_TRIAGE section 5 asks. Engine findings were written as tests and run a
 
 Found by the walk-through and fixed: after Remind me, a chip's meter end (with milliseconds) hid `meter.remind.changed`, and a second change hid it again (README deviation 21). Both now have tests.
 
-## Walk-through, desktop Chrome 158, production build
+## Walk-through, desktop Chrome, production build (revision 3, 2026-12-17)
 
 | Result | Step | Note |
 |---|---|---|
 | pass | First open: Park screen (R1) |  |
 | pass | Service worker installed (offline after the first visit) | ready |
-| pass | Park here → Saving → Car saved by itself at ±6 m held for 3 s (R6–R8) | IndexedDB: 1 active spot, ±6 m |
-| pass | Meter 1 h → countdown and Remind me → calendar file (R32, R34) | parking-meter_2007.ics |
+| pass | Park here → Saving → "hold still", then Car saved by itself after at least 10 s at ±6 m (R6–R8, rev 3) | IndexedDB: 1 active spot, ±6 m, after 10.6 s |
+| pass | Meter 1 h → countdown and Remind me → calendar file (R32, R34) | parking-meter_0217.ics |
 | pass | Car saved with a meter: pill opens the sheet; 2 h, then No meter keeps the calendar note (R32, R35 rev 2) | pill → sheet → 2 h → No meter; note kept on Car saved |
 | pass | Other: 0 minutes shows the app message; Escape closes; 1 h and Remind me again (R32, finding 16) |  |
 | pass | Guide me back → Find: arrow, distance, walking time (R16, R30) | Car ahead, slightly right, 240 metres |
@@ -84,17 +94,18 @@ Found by the walk-through and fixed: after Remind me, a chip's meter end (with m
 | pass | Close view near the car: "within about N m" (R25) |  |
 | pass | Found it → toast with Undo; Undo restores the spot and Find (R31) | status found, guided by walking |
 | pass | History: the found spot, then its details (R37) |  |
-| pass | Export CSV and backup JSON (R38) | back-to-car-data_2026-12-12.csv, back-to-car-backup_2026-12-12.json |
+| pass | Export CSV and backup JSON (R38) | back-to-car-data_2026-12-17.csv, back-to-car-backup_2026-12-17.json |
 | pass | Import the backup: summary, Replace with a second confirm (R39) |  |
 | pass | Back and overlays: Cancel on the confirm, then one Back closes Import; Back closes one layer at a time (A16, acceptance 10) | Cancel → one Back closes Import; Back: confirm, then Import; still on #/settings |
+| pass | Alarm sound: Beeps is kept after a reload; Play does not error (R33 rev 3) | Beeps kept, back to Chime |
 | pass | Colours: Dark, kept after a reload; back to System (DESIGN_SYSTEM §2) |  |
 | pass | Offline reload: the app opens from the service worker (5.12) |  |
 | pass | Chrome reports the app as installable (5.12) | no installability errors |
 | pass | Back from About → Settings → main, then Back leaves the app (A11, finding 7) | About → Settings → main → left the app |
 | pass | Reset after its confirm: no spots, default settings (R40) |  |
-| pass | No request to another site during the whole walk-through (5.12) | 70 requests, all to http://localhost:4181 |
+| pass | No request to another site during the whole walk-through (5.12) | 81 requests, all to http://localhost:4181 |
 | pass | No page errors or console errors |  |
 
 ## Zip contents
 
-The project without `node_modules`, `dist`, `dist-store`, `shots/`, `.git` or logs. `package-lock.json` is included; it was made in this folder from the public npm registry. `docs/` holds the step 04 spec and content, revision 2, and the review triage (the tests read CONTENT.md). `tests/fixtures/` holds NOAA's test values.
+The project without `node_modules`, `dist`, `dist-store`, `shots/`, `.git` or logs. `package-lock.json` is included; it was made in this folder from the public npm registry. `docs/` holds the spec and content, revision 3 (the tests read CONTENT.md). `server/` holds the optional alarm server (its own `package.json`; nothing installed). `tests/fixtures/` holds NOAA's test values. The icons and install screenshots are drawn again (they were missing from the 1.1.0 source bundle). `docs/REVIEW_TRIAGE.md` from step 04 is not included: it was not in the material for this step.

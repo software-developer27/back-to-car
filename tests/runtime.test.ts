@@ -252,19 +252,25 @@ test('R43 A14: a store build runs with the default testing switches, whatever st
   assert.deepEqual(h.rt.engine.settings.testing, defaultSettings('x').testing);
 });
 
-test('5.8: a failed spot write shows an error and the screen goes back to what is stored', async () => {
-  class NoWrites extends CountingStore {
-    async putSpot(): Promise<never> {
-      throw new Error('QuotaExceededError');
+test('5.8 rev 3: a spot write that fails once is tried again and lands in storage; no in-memory mode', async () => {
+  class FailsOnce extends CountingStore {
+    failed = false;
+    async putSpot(s: Spot) {
+      if (!this.failed) {
+        this.failed = true;
+        throw new Error('AbortError');
+      }
+      return super.putSpot(s);
     }
   }
-  const h = await make([], null, new NoWrites());
+  const store = new FailsOnce();
+  const h = await make([], null, store);
   h.rt.send('tapPark');
   h.rt.dispatch({ type: 'fix', now: T0, fix: { lat: CAR.lat, lon: CAR.lon, acc: 20, ts: T0, speed: 0, heading: null } });
-  await new Promise((r) => setTimeout(r, 20));
-  assert.equal(h.rt.toast!.msg.key, 'error.saveFailed');
-  assert.equal(h.rt.engine.mode, 'park');
-  assert.equal(h.rt.spots.length, 0);
+  await new Promise((r) => setTimeout(r, 400));
+  assert.equal(h.rt.engine.mode, 'saving');
+  assert.equal(h.rt.memoryMode, false);
+  assert.equal(store.spots.size, 1, 'the retry wrote the spot');
 });
 
 test('5.8: a failed settings write or History delete changes nothing on screen', async () => {

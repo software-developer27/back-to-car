@@ -1,13 +1,41 @@
-// Park combiner: estimate, stop rules and rough mark (R8–R12, PROTOCOL_SPEC 5.2, revision 2).
+// Park combiner: estimate, stop rules and rough mark (R8–R12, PROTOCOL_SPEC 5.2, revision 3).
 //
 // Fixes in use (R10): fresh fixes; old fixes only while no fresh fix is in use. A fix that is far
 // from the estimate, or reports a speed above 0.8 m/s, waits for the next fix, which decides:
-//   move    — two fast fixes in a row, or two far fixes where the second reports no speed or a fast one;
-//   settled — the next fix is also far, slow, and within the first far fix's ±m plus its own:
+//   settled — the next fix is also far and within the first far fix's ±m plus its own, and either
+//             reports 0.8 m/s or less, or (revision 3) reports no speed while both far fixes are
+//             much sharper than the fixes in use (a coarse network fix corrected by satellites):
 //             the fixes in use far from the first are dropped and both new ones are used;
+//   move    — otherwise, two fast fixes in a row, or two far fixes where the second reports no
+//             speed or a fast one;
 //   stray   — anything else: the waiting fix is dropped.
 import type { Fix, Method, PoorReason } from './types';
 import { distance, fromLocal, toLocal } from './geo';
+
+/** Revision 3 (your test notes: "we need better lock"): saving runs at least this long before it stops by itself. */
+export const MIN_SAVE_MS = 10000;
+/** R8(a) revision 3: the run of good fixes must have lasted this long… */
+export const HOLD_MS = 5000;
+/** …and the best ±m must not have improved by 1 m or more for this long. */
+export const STILL_MS = 3000;
+/** R8(b) revision 3: the limit once a usable fix exists; without one, R12's 30 s. */
+export const MAX_SAVE_MS = 45000;
+export const NO_FIX_MS = 30000;
+/** Revision 3, finding 1: ±m below 1 m (0 from mock-location tools) counts as 1 m. */
+export const MIN_ACC = 1;
+
+/**
+ * Revision 3, finding 1: a fix the engine can use. Drops fixes without a finite position or ±m;
+ * ±m below 1 m (0 from mock-location tools and Playwright) becomes 1 m, so the spot always passes
+ * the loader's check and method B's weights stay finite.
+ */
+export function cleanFix<T extends Omit<Fix, 'at'>>(f: T): T | null {
+  if (!Number.isFinite(f.lat) || !Number.isFinite(f.lon) || f.lat < -90 || f.lat > 90 || f.lon < -180 || f.lon > 180) return null;
+  if (typeof f.acc !== 'number' || Number.isNaN(f.acc) || f.acc === Infinity || !Number.isFinite(f.ts)) return null;
+  const speed = typeof f.speed === 'number' && Number.isFinite(f.speed) && f.speed >= 0 ? f.speed : null;
+  const heading = typeof f.heading === 'number' && Number.isFinite(f.heading) ? f.heading : null;
+  return { ...f, acc: Math.max(MIN_ACC, f.acc), speed, heading };
+}
 
 export type StopReason = 'good' | 'timeout' | 'done' | 'moved' | 'hidden' | 'cancel';
 
@@ -42,6 +70,8 @@ export class ParkCombiner {
   private waitingFar = false;
   private moveFixes: Fix[] = [];
   private firstGood: number | null = null;
+  /** When the best ±m in use last improved by 1 m or more (R8 a, revision 3). */
+  private improvedAt: number | null = null;
   moved = false;
 
   constructor(
@@ -61,8 +91,16 @@ export class ParkCombiner {
   }
 
   private use(f: Fix): void {
+    const prevBest = this.bestAcc();
     this.used.push(f);
+    if (prevBest === null || f.acc <= prevBest - 1) this.improvedAt = f.at;
     if (!isOld(f) && f.acc <= 10 && this.firstGood === null) this.firstGood = f.at;
+  }
+
+  /** Much sharper than every fix in use: the earlier fixes were the coarse ones. */
+  private sharper(f: Fix): boolean {
+    const b = this.bestAcc();
+    return b !== null && f.acc < 0.8 * b;
   }
 
   /** Add a fix; returns whether the estimate changed and whether it showed a move (R8 d). */
@@ -85,17 +123,20 @@ export class ParkCombiner {
 
     if (w) {
       this.waiting = null;
+      // Settled: also far and close to the first far fix; reported slow, or (revision 3) no speed
+      // reported while both are much sharper than the fixes in use. The phone went from a coarse
+      // network fix to satellites: that is not a move (your note: "saved 25 m after 2–3 s").
+      const consistent = this.waitingFar && far && distance(w, f) <= w.acc + f.acc;
+      if (consistent && (isSlow(f) || (f.speed === null && this.sharper(w) && this.sharper(f)))) {
+        this.used = this.used.filter((u) => !isOld(u) && distance(u, w) <= u.acc + w.acc);
+        this.use(w);
+        this.use(f);
+        return result();
+      }
       // Move: two fast fixes in a row, or two far fixes where the second is not reported slow.
       if ((isFast(w) && isFast(f)) || (this.waitingFar && far && !isSlow(f))) {
         this.moveFixes = [w, f];
         this.moved = true;
-        return result();
-      }
-      // Settled: also far, slow, and close to the first far fix.
-      if (this.waitingFar && far && isSlow(f) && distance(w, f) <= w.acc + f.acc) {
-        this.used = this.used.filter((u) => !isOld(u) && distance(u, w) <= u.acc + w.acc);
-        this.use(w);
-        this.use(f);
         return result();
       }
       // Otherwise the waiting fix was a stray: dropped. The new fix is judged on its own.
@@ -121,15 +162,17 @@ export class ParkCombiner {
   }
 
   /**
-   * R8(a): the current unbroken run of fresh fixes in use with ±m ≤ 10 m has at least 2 fixes,
-   * and its first fix arrived at least 3 s ago. Old and waiting fixes do not count.
+   * R8(a) revision 3: the current unbroken run of fresh fixes in use with ±m ≤ 10 m has at least
+   * 2 fixes and its first fix arrived at least 5 s ago, and the best ±m in use has not improved by
+   * 1 m or more for 3 s. Old and waiting fixes do not count. (Saving's 10 s minimum is in the session.)
    */
   stableGood(now: number): boolean {
     const fresh = this.used.filter((f) => !isOld(f)).sort((a, b) => a.at - b.at);
     let i = fresh.length;
     while (i > 0 && fresh[i - 1].acc <= 10) i--;
     const run = fresh.slice(i);
-    return run.length >= 2 && now - run[0].at >= 3000;
+    const still = this.improvedAt === null || now - this.improvedAt >= STILL_MS;
+    return run.length >= 2 && now - run[0].at >= HOLD_MS && still;
   }
 
   /** Final result (R10, R11). Null when nothing usable was received (R12). */

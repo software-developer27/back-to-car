@@ -6,7 +6,7 @@ import { endFromMinutes, parseOther } from '../../engine/meter';
 import { fmtTime } from '../../engine/format';
 import { useOverlay } from '../overlays';
 import { Button } from './Button';
-import { ClockIcon } from './Icons';
+import { BellIcon, ClockIcon } from './Icons';
 import { Sheet } from './Sheet';
 
 const CHIPS = [
@@ -153,6 +153,52 @@ export function MeterBlock({ showChipsWhenEmpty = true }: { showChipsWhenEmpty?:
       {v.remind === 'made' && <p className="text-muted">{t('meter.remind.made', { time: fmtTime(v.end) })}</p>}
       {v.remind === 'tooLate' && <p className="text-muted">{t('meter.remind.tooLate')}</p>}
       {v.note && <p role="status">{t(v.note.key, v.note.vars)}</p>}
+      <PushNote end={v.end} />
+    </div>
+  );
+}
+
+/** Revision 3 (R46): whether the closed-app alarm holds this meter. */
+function PushNote({ end }: { end: number }) {
+  const rt = useRt();
+  const p = rt.push;
+  if (!p || !rt.settings.pushAlarm || end <= rt.clock.now()) return null;
+  if (p.failed) return <p className="text-warn">{t('meter.push.failed')}</p>;
+  if (p.job && p.job.key.startsWith(`${end}|`)) return <p className="text-muted">{t('meter.push.set')}</p>;
+  return null;
+}
+
+/** Revision 3 (your test note 2): the Time is up dialog, with sound and vibration until Stop (R33). */
+export function AlarmDialog() {
+  const rt = useRt();
+  const a = rt.alarm;
+  const ref = useOverlay(!!a, () => rt.stopAlarm());
+  if (!a) return null;
+  return (
+    <div className="fixed inset-0 z-[55] flex items-center justify-center p-5">
+      <div className="absolute inset-0 bg-black/60" />
+      <div
+        ref={ref}
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="alarm-title"
+        aria-describedby="alarm-text"
+        tabIndex={-1}
+        className="relative flex w-full max-w-[420px] flex-col items-center gap-4 rounded-3xl bg-paper p-6 text-center shadow-xl outline-none"
+      >
+        <span className="text-warn">
+          <BellIcon />
+        </span>
+        <h2 id="alarm-title" className="text-[28px] font-bold leading-tight text-warn">
+          {t('meter.alarm.title')}
+        </h2>
+        <p id="alarm-text" className="tnum text-[20px]">
+          {t('meter.alarm.text', { time: fmtTime(a.end) })}
+        </p>
+        <Button big className="w-full" autoFocus onClick={() => rt.stopAlarm()}>
+          {t('meter.alarm.stop')}
+        </Button>
+      </div>
     </div>
   );
 }

@@ -106,17 +106,26 @@ await step('Service worker installed (offline after the first visit)', async () 
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
   return 'ready';
 });
-await step('Park here → Saving → Car saved by itself at ±6 m held for 3 s (R6–R8)', async () => {
+await step('Park here → Saving → "hold still", then Car saved by itself after at least 10 s at ±6 m (R6–R8, rev 3)', async () => {
+  const t0 = Date.now();
   await page.getByRole('button', { name: 'Park here' }).click();
   for (let i = 0; i < 6; i++) {
     await setPos(i % 2 ? 0.4 : 0, 0, 6);
     await wait(800);
   }
+  await see('hold still');
+  if (await page.getByText('Car saved').count()) throw new Error('stopped before 10 s');
+  for (let i = 0; i < 8 && !(await page.getByText('Car saved').count()); i++) {
+    await setPos(i % 2 ? 0.4 : 0, 0, 6);
+    await wait(800);
+  }
   await see('Car saved', 8000);
+  const took = (Date.now() - t0) / 1000;
+  if (took < 10) throw new Error(`saved after ${took} s`);
   await shot('02-car-saved');
   const spots = await idbSpots();
   if (spots.length !== 1 || spots[0].status !== 'active') throw new Error('no active spot in IndexedDB');
-  return `IndexedDB: 1 active spot, ±${spots[0].accuracyM} m`;
+  return `IndexedDB: 1 active spot, ±${spots[0].accuracyM} m, after ${took.toFixed(1)} s`;
 });
 await step('Meter 1 h → countdown and Remind me → calendar file (R32, R34)', async () => {
   await page.getByRole('button', { name: '1 h', exact: true }).click();
@@ -231,12 +240,16 @@ await step('Found it → toast with Undo; Undo restores the spot and Find (R31)'
   return `status ${spots[0].status}, guided by ${spots[0].guidanceMode}`;
 });
 await step('History: the found spot, then its details (R37)', async () => {
+  // Today's date as the app writes it (CONTENT 0): "Thu 17 Dec", "17 Dec 2026" (was hard-coded).
+  const d = new Date();
+  const short = `${d.toLocaleDateString('en-GB', { weekday: 'short' })} ${d.getDate()} ${d.toLocaleDateString('en-GB', { month: 'short' })}`;
+  const long = `${d.getDate()} ${d.toLocaleDateString('en-GB', { month: 'short' })} ${d.getFullYear()}`;
   await page.getByRole('button', { name: 'Menu', exact: true }).click();
   await page.getByRole('button', { name: 'History' }).click();
-  await see('Sat 12 Dec');
+  await see(short);
   await shot('06-history');
-  await page.getByText('Sat 12 Dec').first().click();
-  await see('Spot of 12 Dec 2026');
+  await page.getByText(short).first().click();
+  await see(`Spot of ${long}`);
   await see('Position');
 });
 let backup;
@@ -288,6 +301,15 @@ await step('Back and overlays: Cancel on the confirm, then one Back closes Impor
   if (await page.getByText(loose('This backup holds 1 spots')).count()) throw new Error('Import still open after the second Back');
   if (!page.url().endsWith('#/settings')) throw new Error(`left Settings: ${page.url()}`);
   return 'Cancel → one Back closes Import; Back: confirm, then Import; still on #/settings';
+});
+await step('Alarm sound: Beeps is kept after a reload; Play does not error (R33 rev 3)', async () => {
+  await page.getByRole('radio', { name: 'Beeps' }).click();
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.waitForTimeout(300);
+  await page.reload();
+  if ((await page.getByRole('radio', { name: 'Beeps' }).getAttribute('aria-checked')) !== 'true') throw new Error('not kept');
+  await page.getByRole('radio', { name: 'Chime' }).click();
+  return 'Beeps kept, back to Chime';
 });
 await step('Colours: Dark, kept after a reload; back to System (DESIGN_SYSTEM §2)', async () => {
   await page.getByRole('radio', { name: 'Dark' }).click();

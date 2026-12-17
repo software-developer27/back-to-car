@@ -5,18 +5,14 @@ import assert from 'node:assert/strict';
 import { Sim, makeSpot, settings, T0, at } from './helpers';
 import { isoLocal } from '../src/engine/format';
 
-/** Park, get good fixes, end on Car saved. */
+/** Park, get good fixes, end on Car saved (revision 3: saving runs at least 10 s). */
 function parkGood(s: Sim, acc = 6) {
   s.init(null);
   s.send({ type: 'tapPark' });
-  s.advance(1000);
-  s.fix(0, 0, acc);
-  s.advance(1000);
-  s.fix(0.5, 0, acc);
-  s.advance(1000);
-  s.fix(0, 0.5, acc);
-  s.advance(1000);
-  s.fix(0, 0, acc);
+  for (let i = 0; i < 12 && s.e.mode === 'saving'; i++) {
+    s.advance(1000);
+    s.fix(i % 2 ? 0.5 : 0, 0, acc);
+  }
 }
 
 test('R1 cold start: no active spot → Park; an active spot → Find (acceptance 1)', () => {
@@ -152,21 +148,29 @@ test('R7 the first usable fix creates the active spot at once; updates at most o
   assert.equal(saves[1].spot.accuracyM, 18);
 });
 
-test('R8(a) Saving stops by itself at ±10 m held for 3 s (acceptance 3)', () => {
+test('R8(a) rev 3: Saving stops by itself on a good signal, never before 10 s (acceptance 3)', () => {
   const s = new Sim();
-  parkGood(s);
-  assert.equal(s.e.mode, 'saved');
+  s.init(null);
+  s.send({ type: 'tapPark' });
+  for (let i = 0; i < 9; i++) {
+    s.advance(1000);
+    s.fix(0, 0, 6);
+  }
+  assert.equal(s.e.mode, 'saving', 'not at 9 s, though ±6 m has held for 8 s');
+  assert.equal(s.e.savingView()!.status.key, 'saving.holding');
+  s.advance(1000);
+  assert.equal(s.e.mode, 'saved', 'at the 10 s minimum');
   assert.ok(s.has('gps', (f) => !f.on));
   assert.equal(s.e.spot!.accuracyM, 6);
 });
 
-test('R8(b) Saving stops at 30 s; with a location question the 30 s count from the answer', () => {
+test('R8(b) rev 3: Saving stops at 45 s once a fix exists; with a location question the count starts at the answer', () => {
   const s = new Sim();
   s.init(null);
   s.send({ type: 'tapPark' });
   s.advance(500);
   s.fix(0, 0, 25);
-  s.advance(29000);
+  s.advance(44000);
   assert.equal(s.e.mode, 'saving');
   s.advance(1000);
   assert.equal(s.e.mode, 'saved');
@@ -177,7 +181,7 @@ test('R8(b) Saving stops at 30 s; with a location question the 30 s count from t
   p.advance(20000); // reading Chrome's question
   p.send({ type: 'geoPermission', state: 'granted' });
   p.fix(0, 0, 25);
-  p.advance(29000);
+  p.advance(44000);
   assert.equal(p.e.mode, 'saving');
   p.advance(1500);
   assert.equal(p.e.mode, 'saved');
@@ -254,7 +258,7 @@ test('R11 weak: every fix above ±30 m → rough, saved.weak, Save here for 30 m
   const s = new Sim();
   s.init(null);
   s.send({ type: 'tapPark' });
-  for (let i = 0; i < 30; i++) {
+  for (let i = 0; i < 45; i++) {
     s.fix(0, 0, 45);
     s.advance(1000);
   }
@@ -304,17 +308,16 @@ test('R13 Save here replaces position and ±m, keeps parking time and meter, mar
   s.send({ type: 'tapPark' });
   s.send({ type: 'setMeter', end: T0 + 3600000 });
   s.fix(0, 0, 60);
-  s.advance(30000);
+  s.advance(45000);
   const savedAt = s.e.spot!.savedAt;
   s.advance(4 * 60000);
   s.send({ type: 'saveHere' });
   assert.equal(s.e.mode, 'exit');
   s.fix(80, 20, 7);
-  s.advance(1000);
-  s.fix(80, 20, 6);
-  s.advance(1000);
-  s.fix(80, 20, 6);
-  s.advance(1000); // R8(a): 3 s of good fixes
+  for (let i = 0; i < 10; i++) {
+    s.advance(1000);
+    s.fix(80, 20, 6);
+  } // R8(a) rev 3: at least 10 s, good fixes held 5 s
   assert.equal(s.e.mode, 'saved');
   const sp = s.e.spot!;
   assert.equal(sp.accuracyM, 6);
@@ -331,10 +334,10 @@ test('R13 a worse exit save keeps the old spot; no fix → exitNoPosition; Cance
   s.init(null);
   s.send({ type: 'tapPark' });
   s.fix(0, 0, 40);
-  s.advance(30000);
+  s.advance(45000);
   s.send({ type: 'saveHere' });
   s.fix(50, 0, 70);
-  s.advance(30000);
+  s.advance(45000);
   assert.equal(s.e.savedView()!.outcome!.key, 'saved.exitKept');
   assert.equal(s.e.savedView()!.outcome!.vars!.m, '40');
   assert.equal(s.e.spot!.accuracyM, 40);
@@ -354,14 +357,14 @@ test('R13, R14 Save here only for weak or old, within 30 min of the first save, 
   s.init(null);
   s.send({ type: 'tapPark' });
   s.fix(0, 0, 60);
-  s.advance(30000);
+  s.advance(45000);
   s.advance(10 * 60000);
   s.send({ type: 'saveHere' });
   s.fix(0, 0, 45);
-  s.advance(30000);
+  s.advance(45000);
   assert.equal(s.e.spot!.accuracyM, 45, 'smaller ±m replaces even if still rough');
   assert.equal(s.e.savedView()!.saveHere, true);
-  s.advance(18 * 60000);
+  s.advance(17 * 60000 + 30000);
   assert.equal(s.e.savedView()!.saveHere, true);
   s.advance(2 * 60000);
   assert.equal(s.e.savedView()!.saveHere, false, 'counted from the first save');
@@ -669,18 +672,33 @@ test('R32 the meter is set as an absolute end on Saving (before the first fix), 
   assert.equal(reloaded.e.meterView().pill.key, 'meter.pill.left', 'the absolute end survives a reload (acceptance 22)');
 });
 
-test('R33 at 0: Time is up, one 300 ms buzz when visible and touched', () => {
+test('R33 rev 3: the "soon" alarm at the lead time, the end alarm once at 0, while visible', () => {
   const s = new Sim();
   s.init(makeSpot({ meterEnd: isoLocal(T0 + 11 * 60000) }), { hasBeenActive: true });
   s.advance(60000, 1000);
   assert.ok(s.has('announce', (f) => f.text === 'Meter: 10 minutes left.') === false);
+  assert.ok(s.has('alarm', (f) => f.kind === 'soon' && f.min === 10), 'soon at the 10 min lead');
   s.advance(60000, 1000);
   assert.ok(s.has('announce', (f) => f.text.startsWith('Meter: ')));
   s.advance(9 * 60000, 1000);
   assert.equal(s.e.meterView().pill.key, 'meter.pill.up');
-  assert.equal(s.fx.filter((f) => f.type === 'vibrate' && f.ms === 300).length, 1);
+  assert.equal(s.fx.filter((f) => f.type === 'alarm' && f.kind === 'end').length, 1);
+  assert.equal(s.fx.filter((f) => f.type === 'alarm' && f.kind === 'soon').length, 1);
   s.advance(60000, 1000);
   assert.equal(s.e.meterView().pill.key, 'meter.pill.upAgo');
+});
+
+test('R33 rev 3: no "soon" alarm for a meter set with less than the lead time left; none while hidden', () => {
+  const s = new Sim();
+  s.init(makeSpot({ meterEnd: isoLocal(T0 + 8 * 60000) }), { hasBeenActive: true });
+  s.advance(7 * 60000, 1000);
+  assert.equal(s.has('alarm', (f) => f.kind === 'soon'), false);
+  const h = new Sim();
+  h.init(makeSpot({ meterEnd: isoLocal(T0 + 12 * 60000) }), { hasBeenActive: true });
+  h.send({ type: 'visibility', visible: false });
+  h.advance(13 * 60000, 5000);
+  assert.equal(h.has('alarm'), false, 'a closed app is reached by the calendar or the closed-app alarm');
+  assert.ok(h.has('announce', (f) => f.text === 'Time is up.'));
 });
 
 test('R34 Remind me: calendar file download, reminder made, lead from Settings', () => {

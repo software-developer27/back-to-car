@@ -15,8 +15,8 @@ export const strings = {
   'saving.exitTitle': 'Saving at the exit',
   'saving.waiting': 'Finding your position…',
   'saving.improving': 'Saved · ±{m} m · improving',
-  'saving.final': 'Saved · ±{m} m',
-  'saving.hint': 'Stand still a few seconds for a better spot.',
+  'saving.holding': 'Saved · ±{m} m · hold still',
+  'saving.hint': 'Stand still with the app open. It finishes by itself, usually within 10 to 20 seconds.',
   'saving.exitHint': 'Stand in the open for a few seconds.',
   'saving.meterLabel': 'Paid parking? Pick the time (optional)',
   'saving.done': 'Done',
@@ -94,6 +94,12 @@ export const strings = {
   'meter.remind.made': 'Calendar file made for {time}.',
   'meter.remind.tooLate': 'Too close to the end for a calendar reminder.',
   'meter.remind.changed': 'Your calendar still has the reminder for {time}. Delete it there, then tap Remind me again.',
+  'meter.alarm.title': 'Time is up',
+  'meter.alarm.text': 'Your parking meter ended at {time}.',
+  'meter.alarm.stop': 'Stop',
+  'meter.alarm.soon': 'Parking meter ends in {min} min.',
+  'meter.push.set': 'Your phone also alerts you when the app is closed.',
+  'meter.push.failed': 'The alarm for a closed app could not be set. Check the connection, or use Remind me.',
 
   // 1.8 Banners (priority order in engine/banners.ts)
   'banner.location': "Back to Car can't use your location. Allow location for this site in Chrome, and turn on location in the phone's settings.",
@@ -175,15 +181,28 @@ export const strings = {
   'settings.title': 'Settings',
   'settings.guidance': 'Guidance',
   'settings.vibration': 'Vibration',
-  'settings.vibration.desc': 'Buzz when you face the car and when the meter runs out.',
+  'settings.vibration.desc': 'Buzz when you face the car, and vibrate with the meter alarm.',
   'settings.vibration.unavailable': 'Not available in this browser.',
   'settings.meter': 'Meter',
   'settings.lead': 'Reminder lead time',
-  'settings.lead.desc': 'How long before the meter ends your calendar alerts you.',
+  'settings.lead.desc': 'How long before the meter ends you are alerted.',
   'settings.lead.5': '5 min',
   'settings.lead.10': '10 min',
   'settings.lead.15': '15 min',
   'settings.lead.30': '30 min',
+  'settings.alarmSound': 'Alarm sound',
+  'settings.alarmSound.desc': 'Plays when the meter is about to end and when it ends, while Back to Car is on screen. Uses the media volume.',
+  'settings.alarmSound.chime': 'Chime',
+  'settings.alarmSound.beeps': 'Beeps',
+  'settings.alarmSound.rising': 'Rising',
+  'settings.alarmSound.off': 'Off',
+  'settings.alarmSound.play': 'Play',
+  'settings.pushAlarm': 'Alarm when the app is closed',
+  'settings.pushAlarm.desc': 'A notification at the lead time and when the meter ends, even with Back to Car closed. Only the times and a push address go to the alarm server, never your position.',
+  'settings.pushAlarm.sound': "To pick the notification sound, open the phone's Settings, then Apps, Back to Car (or Chrome), Notifications.",
+  'settings.pushAlarm.denied': 'Notifications are blocked. Allow them for this site in Chrome, then try again.',
+  'settings.pushAlarm.unsupported': 'This browser cannot show alarms when the app is closed.',
+  'settings.pushAlarm.failed': 'Could not turn on the alarm. Check the connection, then try again.',
   'settings.colours': 'Colours',
   'settings.colours.system': 'System',
   'settings.colours.light': 'Light',
@@ -281,13 +300,13 @@ export const strings = {
     'Back to Car works only while it is on screen. While it guides you, it keeps the screen on; after 10 minutes without moving or touching, it lets the screen turn off. When the screen is off or the app is closed, it uses no GPS, compass or battery.',
   'tips.meter.title': 'Parking meter reminder',
   'tips.meter.text':
-    'Pick how long you paid for, or type the end time printed on the ticket. Remind me makes a calendar file: open it, check that the event has a reminder, and tap Save. Your calendar then alerts you even when Back to Car is closed. The app cannot change or delete that event later, so if you leave early or change the time, delete it yourself.',
+    'Pick how long you paid for, or type the end time printed on the ticket. While Back to Car is on screen, it sounds an alarm before the meter ends and when it ends; pick the sound in Settings. With the app closed, the alarm for a closed app (Settings) or a calendar reminder alerts you. Remind me makes a calendar file: open it, check that the event has a reminder, and tap Save. The app cannot change or delete that event later, so if you leave early or change the time, delete it yourself.',
   'tips.offline.title': 'Without mobile data',
   'tips.offline.text':
     'After the first visit the app works fully offline. GPS needs no mobile data, but without it the first position can take a little longer.',
   'tips.data.title': 'Your data',
   'tips.data.text':
-    "Your spots stay on this phone; the app sends nothing anywhere. Clearing Chrome's data for this site deletes them, so use Export in Settings for a copy. Installing the app on the home screen helps Chrome keep the data.",
+    "Your spots stay on this phone and are never sent anywhere. Clearing Chrome's data for this site deletes them, so use Export in Settings for a copy. Installing the app on the home screen helps Chrome keep the data.",
 
   // 6. About
   'about.title': 'About',
@@ -295,6 +314,7 @@ export const strings = {
   'about.version': 'Version {version}',
   'about.line': 'Save where you parked, then follow the arrow back. Works offline.',
   'about.privacy': 'Your spots stay on this phone. Back to Car sends nothing anywhere.',
+  'about.privacyPush': 'Your spots stay on this phone and are never sent anywhere. If you turn on the alarm for a closed app, the alarm server gets only the alarm times and a push address made by Chrome, and deletes them after the last alarm.',
   'about.wmm':
     'Magnetic declination: World Magnetic Model 2025, by the NOAA National Centers for Environmental Information and the British Geological Survey. Public domain.',
   'about.wmmOutdated': 'The magnetic model is out of date since 2030, so directions may be slightly less exact.',
@@ -307,6 +327,12 @@ export const strings = {
   'panel.copy': 'Copy',
   'panel.copied': 'Copied.',
   'panel.copyFailed': 'Could not copy. Select the line and copy it yourself.',
+
+  // 8b. Closed-app alarm notification (revision 3); public/push-sw.js holds a copy, checked by tests/content.test.ts
+  'push.title': 'Parking meter',
+  'push.soon': 'Ends in {min} min, at {time}.',
+  'push.end': 'Time is up. It ended at {time}.',
+  'push.generic': 'Check your parking meter.',
 
   // 8. Files the app writes
   'ics.prodid': '-//back-to-car//meter//EN',
@@ -398,7 +424,7 @@ export function t(key: StringKey, vars?: Vars): string {
   return s.replace(/\{([\w-]+)\}/g, (m, name: string) => (name in vars ? String(vars[name]) : m));
 }
 
-export const APP_VERSION = '1.1.0';
+export const APP_VERSION = '2.0.0';
 
 /** For the screen: keep a number and its unit together (no line break in "±45 m", "2 h", "1.2 km"). */
 export function tu(key: StringKey, vars?: Vars): string {

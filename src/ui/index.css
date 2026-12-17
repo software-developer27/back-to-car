@@ -13,6 +13,8 @@
   --accent: #1e7fa6;
   --accent-soft: #d2e2e6;
   --accent-text: #1e7fa6;
+  --accent-hi: #2b92bb; /* revision 3: Park here gradient, top */
+  --accent-lo: #166383; /* revision 3: Park here gradient, edge; white text on it 6.4:1 */
   --on-accent: #ffffff;
   --warn: #9a5300;
   color-scheme: light;
@@ -28,6 +30,8 @@
     --accent: #1e7fa6;
     --accent-soft: #132e3c;
     --accent-text: #3e9bc4; /* text-only blue in dark mode: 5.9:1 on paper, 5.2:1 on cards (Q1 = B) */
+    --accent-hi: #2b92bb;
+    --accent-lo: #166383;
     --on-accent: #ffffff;
     --warn: #f0a345;
     color-scheme: dark;
@@ -43,6 +47,8 @@
   --accent: #1e7fa6;
   --accent-soft: #132e3c;
   --accent-text: #3e9bc4;
+  --accent-hi: #2b92bb;
+  --accent-lo: #166383;
   --on-accent: #ffffff;
   --warn: #f0a345;
   color-scheme: dark;
@@ -108,5 +114,57 @@ body {
   .btc-pulse {
     animation: none;
     opacity: 0.6;
+  }
+}
+
+/* Park here (revision 3, your test note 4): a raised round button with a halo and a parking sign.
+   White text sits on the darker lower half (4.5:1 or more); the sign is a graphic (3:1 or more). */
+.park-btn {
+  background: radial-gradient(circle at 50% 20%, var(--accent-hi) 0%, var(--accent) 30%, var(--accent-lo) 100%);
+  box-shadow:
+    0 0 0 10px var(--accent-soft),
+    0 14px 30px -10px rgb(18 22 27 / 0.55),
+    inset 0 2px 0 rgb(255 255 255 / 0.22),
+    inset 0 -8px 18px rgb(0 0 0 / 0.18);
+  transition:
+    transform 0.12s ease-out,
+    box-shadow 0.12s ease-out;
+}
+.park-btn:active {
+  transform: scale(0.97);
+  box-shadow:
+    0 0 0 6px var(--accent-soft),
+    0 6px 14px -8px rgb(18 22 27 / 0.55),
+    inset 0 4px 12px rgb(0 0 0 / 0.28);
+}
+.park-ring {
+  position: absolute;
+  inset: 2px; /* inside the wrapper's padding, so it never widens the page */
+  border-radius: 9999px;
+  border: 2px solid var(--accent);
+  opacity: 0.28;
+  pointer-events: none;
+  animation: park-ring 2.8s ease-in-out infinite;
+}
+@keyframes park-ring {
+  0%,
+  100% {
+    transform: scale(0.97);
+    opacity: 0.12;
+  }
+  50% {
+    transform: scale(1.03);
+    opacity: 0.32;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .park-btn {
+    transition: none;
+  }
+  .park-btn:active {
+    transform: none;
+  }
+  .park-ring {
+    animation: none;
   }
 }

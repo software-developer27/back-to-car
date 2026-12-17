@@ -1,12 +1,12 @@
 // The one main route; its content follows the state (PROTOCOL_SPEC 2, 3, revision 2).
-import { useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { tu as t, type StringKey } from '../../data/content';
 import { useRt, STORE_BUILD } from '../../state/context';
 import { fmtAcc, fmtTime } from '../../engine/format';
 import { Button, IconButton } from '../components/Button';
 import { Banner } from '../components/Banner';
-import { MenuIcon } from '../components/Icons';
+import { MenuIcon, ParkSign } from '../components/Icons';
 import { ArrowView, AccuracyRing, CloseView } from '../components/Drawings';
 import { MeterBlock, MeterChips, MeterPill, MeterSheet } from '../components/Meter';
 import { Sheet } from '../components/Sheet';
@@ -32,6 +32,33 @@ export function MainScreen() {
       <MeterSheet open={meter} onClose={() => setMeter(false)} />
     </div>
   );
+}
+
+/**
+ * Revision 3, finding 7: toasts sit just above the main buttons, however tall they are (Saving has
+ * two, and text can be 200 %). The footer's height goes into --btc-footer for the Toast.
+ */
+function useFooterHeight() {
+  const ro = useRef<ResizeObserver | null>(null);
+  useEffect(
+    () => () => {
+      ro.current?.disconnect();
+      document.documentElement.style.setProperty('--btc-footer', '0px');
+    },
+    [],
+  );
+  return useCallback((el: HTMLElement | null) => {
+    ro.current?.disconnect();
+    const set = (h: number) => document.documentElement.style.setProperty('--btc-footer', `${Math.ceil(h)}px`);
+    if (!el) {
+      set(0);
+      return;
+    }
+    set(el.getBoundingClientRect().height);
+    if (typeof ResizeObserver === 'undefined') return;
+    ro.current = new ResizeObserver(() => set(el.getBoundingClientRect().height));
+    ro.current.observe(el);
+  }, []);
 }
 
 function TopBar({ onMenu, children }: { onMenu?: () => void; children?: ReactNode }) {
@@ -101,15 +128,23 @@ function ParkView({ onMenu }: { onMenu: () => void }) {
           </div>
         )}
         <div className="min-h-0 grow-[5]" aria-hidden="true" />
-        <button
-          type="button"
-          onClick={() => rt.send('tapPark')}
-          className="flex aspect-square w-[min(70vw,320px)] shrink-0 items-center justify-center rounded-full bg-accent px-6 text-center text-[28px] font-bold leading-tight text-on-accent shadow-lg active:brightness-95"
-        >
-          {t('park.button')}
-        </button>
+        {/* Revision 3 (your test note 4): raised button with a halo, a parking sign and a slow ring. */}
+        <div className="relative shrink-0 p-6">
+          <span className="park-ring" aria-hidden="true" />
+          <button
+            type="button"
+            onClick={() => rt.send('tapPark')}
+            aria-describedby="park-line"
+            className="park-btn relative flex aspect-square w-[min(66vw,300px)] flex-col items-center justify-center gap-3 rounded-full px-6 text-center text-on-accent touch-manipulation"
+          >
+            <span className="w-[30%] max-w-[88px]">
+              <ParkSign />
+            </span>
+            <span className="text-[28px] font-bold leading-tight tracking-tight [text-shadow:0_1px_2px_rgb(0_0_0/0.25)]">{t('park.button')}</span>
+          </button>
+        </div>
         <div className="flex flex-col items-center gap-2 px-2 text-center">
-          <p>{t('park.line')}</p>
+          <p id="park-line">{t('park.line')}</p>
           {e.env.geoPermission === 'prompt' && <p className="text-muted">{t('park.firstUse')}</p>}
         </div>
         <div className="min-h-0 grow-[2]" aria-hidden="true" />
@@ -122,6 +157,7 @@ function ParkView({ onMenu }: { onMenu: () => void }) {
 
 function SavingView() {
   const rt = useRt();
+  const footerRef = useFooterHeight();
   const v = rt.engine.savingView();
   if (!v) return null;
   const end = rt.engine.meterEnd();
@@ -151,7 +187,7 @@ function SavingView() {
           </div>
         )}
       </main>
-      <footer className="safe-b flex shrink-0 flex-col gap-1 px-5 pt-2">
+      <footer ref={footerRef} className="safe-b flex shrink-0 flex-col gap-1 px-5 pt-2">
         <Button big onClick={() => rt.send('done')}>
           {t('saving.done')}
         </Button>
@@ -169,6 +205,7 @@ const INFO_OUTCOMES: StringKey[] = ['saved.exitUpdated'];
 
 function SavedView({ onMenu, onMeter }: { onMenu: () => void; onMeter: () => void }) {
   const rt = useRt();
+  const footerRef = useFooterHeight();
   const v = rt.engine.savedView();
   if (!v) return null;
   const meterSet = rt.engine.meterEnd() !== null;
@@ -188,7 +225,7 @@ function SavedView({ onMenu, onMeter }: { onMenu: () => void; onMeter: () => voi
         <MeterBlock />
         <p className="text-muted">{t('saved.closeHint')}</p>
       </main>
-      <footer className="safe-b shrink-0 px-5 pt-2">
+      <footer ref={footerRef} className="safe-b shrink-0 px-5 pt-2">
         <Button big className="w-full" onClick={() => rt.send('guide')}>
           {t('saved.guide')}
         </Button>
@@ -201,6 +238,7 @@ function SavedView({ onMenu, onMeter }: { onMenu: () => void; onMeter: () => voi
 
 function FindView({ onMenu, onMeter }: { onMenu: () => void; onMeter: () => void }) {
   const rt = useRt();
+  const footerRef = useFooterHeight();
   const v = rt.engine.findView();
   if (!v) return null;
   const b = v.banner;
@@ -259,7 +297,13 @@ function FindView({ onMenu, onMeter }: { onMenu: () => void; onMeter: () => void
           v.buzzHint && v.sub !== 'start' && <p className="text-center text-base text-muted">{t('find.buzzHint')}</p>
         )}
       </main>
-      <footer className="safe-b shrink-0 px-5 pt-2">
+      <footer ref={footerRef} className="safe-b flex shrink-0 flex-col gap-2 px-5 pt-2">
+        {/* Revision 3, finding 4: Save here stays while it is offered, also after the banner's × */}
+        {v.saveHere && (
+          <Button variant="secondary" onClick={() => rt.send('saveHere')}>
+            {t('saveHere.button')}
+          </Button>
+        )}
         <Button big className="w-full" onClick={() => rt.send('found')}>
           {t('find.found')}
         </Button>

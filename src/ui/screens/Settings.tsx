@@ -5,7 +5,7 @@ import { tu as t } from '../../data/content';
 import { APP_VERSION } from '../../data/content';
 import { useRt, STORE_BUILD } from '../../state/context';
 import type { Backup } from '../../engine/backup';
-import type { LeadMin } from '../../engine/types';
+import type { AlarmSoundId, LeadMin } from '../../engine/types';
 import { fmtDateLong, parseIso } from '../../engine/format';
 import { ChoiceRow, LinkRow, Page, Row, Section, Toggle } from '../components/Page';
 import { Button } from '../components/Button';
@@ -24,8 +24,8 @@ export function SettingsScreen() {
 
   const onFile = async (f: File | undefined) => {
     if (!f) return;
-    const text = await f.text();
-    const r = rt.checkImport(text);
+    // Revision 3, finding 11: size limit and read errors handled in the runtime.
+    const r = await rt.readImport(f);
     if (!r.ok) rt.showToast({ key: r.error }, 6000);
     else setPending(r.backup);
     if (file.current) file.current.value = '';
@@ -54,6 +54,36 @@ export function SettingsScreen() {
             onChange={(v) => rt.updateSettings((x) => ({ ...x, reminderLeadMin: v }))}
           />
         </Row>
+        {/* Revision 3 (your test note 2): the alarm while the app is on screen; choosing a sound plays it. */}
+        <Row>
+          <span>{t('settings.alarmSound')}</span>
+          <span className="text-[15px] leading-snug text-muted">{t('settings.alarmSound.desc')}</span>
+          <ChoiceRow<AlarmSoundId>
+            label={t('settings.alarmSound')}
+            value={s.alarmSound}
+            options={(['chime', 'beeps', 'rising', 'off'] as const).map((v) => ({ value: v, label: t(`settings.alarmSound.${v}`) }))}
+            onChange={(v) => {
+              if (v !== 'off') rt.previewSound(v);
+              void rt.updateSettings((x) => ({ ...x, alarmSound: v }));
+            }}
+          />
+          {s.alarmSound !== 'off' && (
+            <Button variant="secondary" className="self-start" onClick={() => rt.previewSound(s.alarmSound)}>
+              {t('settings.alarmSound.play')}
+            </Button>
+          )}
+        </Row>
+        {/* Revision 3 (R46): only when the build has a push server. */}
+        {rt.push && (
+          <>
+            <Toggle label={t('settings.pushAlarm')} desc={t('settings.pushAlarm.desc')} checked={s.pushAlarm} onChange={(v) => void rt.setPushAlarm(v)} />
+            {s.pushAlarm && (
+              <Row>
+                <span className="text-[15px] leading-snug text-muted">{t('settings.pushAlarm.sound')}</span>
+              </Row>
+            )}
+          </>
+        )}
       </Section>
 
       <Section title={t('settings.colours')}>

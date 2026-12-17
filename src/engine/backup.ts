@@ -71,9 +71,13 @@ export function normaliseSettings(v: unknown, fallbackIso: string): Settings {
   if (!isObj(v)) return d;
   const tst = isObj(v.testing) ? v.testing : {};
   const lead = v.reminderLeadMin;
+  const snd = v.alarmSound;
   return {
     vibration: bool(v.vibration, d.vibration),
     reminderLeadMin: lead === 5 || lead === 10 || lead === 15 || lead === 30 ? lead : d.reminderLeadMin,
+    // Revision 3: older backups have neither field and get the defaults.
+    alarmSound: snd === 'chime' || snd === 'beeps' || snd === 'rising' || snd === 'off' ? snd : d.alarmSound,
+    pushAlarm: bool(v.pushAlarm, d.pushAlarm),
     colours: v.colours === 'light' || v.colours === 'dark' || v.colours === 'system' ? v.colours : d.colours,
     testing: {
       panel: bool(tst.panel, d.testing.panel),

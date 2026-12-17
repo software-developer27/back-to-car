@@ -1,4 +1,4 @@
-// "Every rule in the spec has at least one test" (ENGINE_PATTERNS §3): fails if a rule R1–R45
+// "Every rule in the spec has at least one test" (ENGINE_PATTERNS §3): fails if a rule R1–R46
 // is not named in any test title (or, for build rules, in scripts/check-dist.mjs).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -24,8 +24,8 @@ export function ruleMap(): Map<number, string[]> {
   return map;
 }
 
-test('every rule R1–R45 has at least one test', () => {
+test('every rule R1–R46 has at least one test', () => {
   const map = ruleMap();
-  const missing = Array.from({ length: 45 }, (_, i) => i + 1).filter((r) => !map.has(r));
+  const missing = Array.from({ length: 46 }, (_, i) => i + 1).filter((r) => !map.has(r));
   assert.deepEqual(missing, []);
 });

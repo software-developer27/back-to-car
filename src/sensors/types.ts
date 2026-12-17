@@ -20,7 +20,8 @@ export interface SensorHub {
   requestWake(): Promise<'held' | 'refused'>;
   releaseWake(): void;
   onWakeReleased(cb: () => void): void;
-  vibrate(ms: number): void;
+  /** A single pulse in ms, or a pattern (revision 3: the meter alarm); 0 stops. */
+  vibrate(ms: number | number[]): void;
   /** granted or denied when the browser answered; unknown when it needs a tap first. */
   requestSensorPermission(): Promise<'granted' | 'denied' | 'unknown'>;
   persist(): Promise<boolean>;

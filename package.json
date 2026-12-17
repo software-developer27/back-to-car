@@ -1,7 +1,7 @@
 {
   "name": "back-to-car-app",
   "private": true,
-  "version": "1.1.0",
+  "version": "2.0.0",
   "description": "Save where you parked, then follow the arrow back. Works offline.",
   "type": "module",
   "engines": {
@@ -20,7 +20,8 @@
     "icons": "node scripts/make-icons.mjs",
     "content-diff": "node --import tsx scripts/content-diff.mjs",
     "walkthrough": "node scripts/walkthrough.mjs",
-    "source": "node scripts/source-md.mjs"
+    "source": "node scripts/source-md.mjs",
+    "vapid-keys": "node scripts/vapid-keys.mjs"
   },
   "dependencies": {
     "idb": "^8.0.4",

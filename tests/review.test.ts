@@ -9,7 +9,7 @@ const vib = (s: Sim) => s.fx.filter((f) => f.type === 'vibrate').length;
 
 // ── A1 through the engine ──
 
-test('R8(a) A1: Saving stops 3 s after the first good fresh fix, not at the second (fast pair)', () => {
+test('R8(a) A1, rev 3: a fast pair of good fixes does not stop Saving early; it stops at the 10 s minimum', () => {
   const s = new Sim();
   s.init(null);
   s.send({ type: 'tapPark' });
@@ -20,8 +20,10 @@ test('R8(a) A1: Saving stops 3 s after the first good fresh fix, not at the seco
   assert.equal(s.e.mode, 'saving', 'not after 0.2 s');
   s.advance(2700);
   assert.equal(s.e.mode, 'saving', 'not at 2.9 s');
+  s.advance(6900);
+  assert.equal(s.e.mode, 'saving', 'not at 9.8 s');
   s.advance(250);
-  assert.equal(s.e.mode, 'saved', 'stops once 3 s have passed since the first good fix');
+  assert.equal(s.e.mode, 'saved', 'at 10 s: held 5 s, no improvement for 3 s');
 });
 
 // ── A2: Exit saving ──
@@ -32,7 +34,7 @@ test('R13 A2: an old spot is replaced by any fresh exit save, whatever its ±m',
   s.send({ type: 'saveHere' });
   assert.equal(s.e.mode, 'exit');
   s.fix(30, 0, 40);
-  s.advance(30000);
+  s.advance(45000);
   assert.equal(s.e.mode, 'saved');
   assert.equal(s.e.spot!.accuracyM, 40);
   assert.equal(s.e.spot!.savedAtExit, true);
@@ -65,7 +67,7 @@ test('R13 A2: location refused during Exit saving → back where you came from w
   fromSaved.init(null);
   fromSaved.send({ type: 'tapPark' });
   fromSaved.fix(0, 0, 50);
-  fromSaved.advance(30000);
+  fromSaved.advance(45000);
   const before = { ...fromSaved.e.spot! };
   fromSaved.send({ type: 'saveHere' });
   fromSaved.send({ type: 'geoError', code: 1 });
@@ -415,34 +417,35 @@ test('R32 A11: on Car saved a set meter can be changed and cleared', () => {
   assert.equal(s.e.spot!.meterEnd, null);
 });
 
-test('R33 A18: the end buzz and meter.timeUp happen once per meter end, in any state and on any route', () => {
+const ends = (s: Sim) => s.fx.filter((f) => f.type === 'alarm' && f.kind === 'end').length;
+
+test('R33 A18, rev 3: the end alarm happens once per meter end, in any state and on any route', () => {
   const s = new Sim();
   s.init(makeSpot({ meterEnd: isoLocal(T0 + 60000) }), { hasBeenActive: true });
   s.send({ type: 'route', onMain: false });
   s.advance(70000, 1000);
-  assert.equal(s.fx.filter((f) => f.type === 'vibrate' && f.ms === 300).length, 1);
-  assert.equal(s.fx.filter((f) => f.type === 'toast' && f.key === 'meter.timeUp').length, 1);
+  assert.equal(ends(s), 1);
   s.send({ type: 'route', onMain: true });
   s.advance(5000, 1000);
   s.send({ type: 'found' });
   s.send({ type: 'undo' });
   s.advance(5000, 1000);
-  assert.equal(s.fx.filter((f) => f.type === 'vibrate' && f.ms === 300).length, 1, 'still once');
+  assert.equal(ends(s), 1, 'still once');
 });
 
-test('R33 A18: the meter end also buzzes during Saving; reopening later shows upAgo without a buzz', () => {
+test('R33 A18, rev 3: the meter end also rings during Saving; reopening later shows upAgo without an alarm', () => {
   const s = new Sim();
   s.init(null, { hasBeenActive: true });
   s.send({ type: 'tapPark' });
   s.send({ type: 'setMeter', end: T0 + 20000 });
   s.fix(0, 0, 25);
   s.advance(21000, 1000);
-  assert.equal(s.fx.filter((f) => f.type === 'vibrate' && f.ms === 300).length, 1);
+  assert.equal(ends(s), 1);
 
   const later = new Sim();
   later.init(makeSpot({ meterEnd: isoLocal(T0 - 2000) }), { hasBeenActive: true });
   later.advance(120000, 1000);
-  assert.equal(later.fx.filter((f) => f.type === 'vibrate').length, 0);
+  assert.equal(later.fx.filter((f) => f.type === 'alarm' || f.type === 'vibrate').length, 0);
   assert.equal(later.e.meterView().pill.key, 'meter.pill.upAgo');
 });
 
@@ -470,8 +473,10 @@ test('3b A17: the panel has wmm (ok or outdated); Car saved shows the saved resu
   s.fix(0.5, 0, 7);
   s.advance(1000);
   s.fix(0, 0.5, 8);
-  s.advance(1000);
-  s.fix(0, 0, 8);
+  for (let i = 0; i < 8; i++) {
+    s.advance(1000);
+    s.fix(0, 0, 8);
+  }
   assert.equal(s.e.mode, 'saved');
   const a = Object.fromEntries(s.e.panel());
   s.advance(20000);

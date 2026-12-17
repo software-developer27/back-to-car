@@ -9,6 +9,7 @@ import { TipsScreen } from './screens/Tips';
 import { AboutScreen } from './screens/About';
 import { RecoveryScreen } from './screens/Recovery';
 import { Toast } from './components/Toast';
+import { AlarmDialog } from './components/Meter';
 import { HistoryDepth } from './overlays';
 
 // Developer Inspector: not in a store build (R43).
@@ -90,6 +91,7 @@ export function App() {
         <Route path="*" element={<MainScreen />} />
       </Routes>
       <Toast />
+      <AlarmDialog />
     </HashRouter>
   );
 }

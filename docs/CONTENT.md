@@ -1,8 +1,15 @@
-Project: back-to-car | Step: 04 | Date: 2026-12-12 | Model: Claude Opus 5.5
+Project: back-to-car | Step: 04, revised in step 07 | Date: 2026-12-17 | Model: Claude Opus 5.5
 
 # Content: Back to Car
 
 Every text the app shows, in the order you meet it. PROTOCOL_SPEC.md (same folder) says when each one appears (rules R1–R45).
+
+**Revision 3 (2026-12-17), step 07 fix round** (your test notes and the Sonnet review; FIX_REPORT.md has the reasons). Every new or changed text is marked `[rev 3]`:
+- Saving: `saving.final` is replaced by `saving.holding`; `saving.hint` now says how long saving takes.
+- Meter alarm: `meter.alarm.*` (the Time is up dialog and the "soon" notice), `meter.push.*`.
+- Settings: alarm sound and the alarm for a closed app (`settings.alarmSound*`, `settings.pushAlarm*`); `settings.vibration.desc` and `settings.lead.desc` changed.
+- New section 8b: the texts of the closed-app notification (`push.*`).
+- `about.privacyPush`; `tips.meter` and `tips.data` changed.
 
 **Revision 2 (2026-12-12), after the Gemini review:**
 - Five new keys, marked `[rev 2]`: `close.north`, `meter.ended`, `import.summaryNoDate`, `recovery.blocked`, and the test panel label `wmm`.
@@ -62,8 +69,8 @@ Decimal point, no thousands separator under 10 000; metric only; no emojis or ex
 | `saving.exitTitle` | Saving at the exit | AI idea |
 | `saving.waiting` | Finding your position… | BP 1.10 |
 | `saving.improving` | Saved · ±{m} m · improving | BP 1.10 |
-| `saving.final` | Saved · ±{m} m | BP 1.10 |
-| `saving.hint` | Stand still a few seconds for a better spot. | AI idea; S04 §III-B (standing beats walking) |
+| `saving.holding` | Saved · ±{m} m · hold still | `[rev 3]` Replaces `saving.final`: saving now runs at least 10 s, so a good ±m asks you to wait (R8 a) |
+| `saving.hint` | Stand still with the app open. It finishes by itself, usually within 10 to 20 seconds. | `[rev 3]` Your test note 1 ("we need better lock"); S04 §III-B (standing beats walking) |
 | `saving.exitHint` | Stand in the open for a few seconds. | AI idea; S03, S04 |
 | `saving.meterLabel` | Paid parking? Pick the time (optional) | AI idea |
 | `saving.done` | Done | BP 1.10 |
@@ -159,6 +166,12 @@ The meter chips are in section 1.7.
 | `meter.remind.made` | Calendar file made for {time}. | AI idea |
 | `meter.remind.tooLate` | Too close to the end for a calendar reminder. | AI idea (R34) |
 | `meter.remind.changed` | Your calendar still has the reminder for {time}. Delete it there, then tap Remind me again. | AI idea (R35) |
+| `meter.alarm.title` | Time is up | `[rev 3]` Alarm dialog at 0 (R33) |
+| `meter.alarm.text` | Your parking meter ended at {time}. | `[rev 3]` |
+| `meter.alarm.stop` | Stop | `[rev 3]` |
+| `meter.alarm.soon` | Parking meter ends in {min} min. | `[rev 3]` Notice with the "soon" alarm at the lead time (R33) |
+| `meter.push.set` | Your phone also alerts you when the app is closed. | `[rev 3]` Meter block, while the closed-app alarm holds a job (R46) |
+| `meter.push.failed` | The alarm for a closed app could not be set. Check the connection, or use Remind me. | `[rev 3]` (R46) |
 
 ### 1.8 Banners
 
@@ -267,15 +280,28 @@ Basis: BP 1.10 ("north-east of you"); 45° sectors [AI idea].
 | `settings.title` | Settings | me |
 | `settings.guidance` | Guidance | AI idea |
 | `settings.vibration` | Vibration | me (brief 4) |
-| `settings.vibration.desc` | Buzz when you face the car and when the meter runs out. | AI idea (R24, R33) |
+| `settings.vibration.desc` | Buzz when you face the car, and vibrate with the meter alarm. | `[rev 3]` (R24, R33) |
 | `settings.vibration.unavailable` | Not available in this browser. | S10 (Chromium only) |
 | `settings.meter` | Meter | me |
 | `settings.lead` | Reminder lead time | me (brief 10) |
-| `settings.lead.desc` | How long before the meter ends your calendar alerts you. | AI idea |
+| `settings.lead.desc` | How long before the meter ends you are alerted. | `[rev 3]` Now also the "soon" alarm and the closed-app alarm |
 | `settings.lead.5` | 5 min | AI idea (R36) |
 | `settings.lead.10` | 10 min | me |
 | `settings.lead.15` | 15 min | AI idea |
 | `settings.lead.30` | 30 min | AI idea |
+| `settings.alarmSound` | Alarm sound | `[rev 3]` Your test note 2 |
+| `settings.alarmSound.desc` | Plays when the meter is about to end and when it ends, while Back to Car is on screen. Uses the media volume. | `[rev 3]` |
+| `settings.alarmSound.chime` | Chime | `[rev 3]` |
+| `settings.alarmSound.beeps` | Beeps | `[rev 3]` |
+| `settings.alarmSound.rising` | Rising | `[rev 3]` |
+| `settings.alarmSound.off` | Off | `[rev 3]` |
+| `settings.alarmSound.play` | Play | `[rev 3]` Hear the chosen sound |
+| `settings.pushAlarm` | Alarm when the app is closed | `[rev 3]` Your test notes 2 and 3 (R46); only when the build has a push server |
+| `settings.pushAlarm.desc` | A notification at the lead time and when the meter ends, even with Back to Car closed. Only the times and a push address go to the alarm server, never your position. | `[rev 3]` |
+| `settings.pushAlarm.sound` | To pick the notification sound, open the phone's Settings, then Apps, Back to Car (or Chrome), Notifications. | `[rev 3]` A web app cannot choose the notification sound |
+| `settings.pushAlarm.denied` | Notifications are blocked. Allow them for this site in Chrome, then try again. | `[rev 3]` |
+| `settings.pushAlarm.unsupported` | This browser cannot show alarms when the app is closed. | `[rev 3]` |
+| `settings.pushAlarm.failed` | Could not turn on the alarm. Check the connection, then try again. | `[rev 3]` No connection to Chrome's push service |
 | `settings.colours` | Colours | DESIGN_SYSTEM §2 |
 | `settings.colours.system` | System | DESIGN_SYSTEM §2 |
 | `settings.colours.light` | Light | DESIGN_SYSTEM §2 |
@@ -409,9 +435,9 @@ Back to Car works only while it is on screen. While it guides you, it keeps the 
 
 ### `tips.meter`: Parking meter reminder
 
-Pick how long you paid for, or type the end time printed on the ticket. Remind me makes a calendar file: open it, check that the event has a reminder, and tap Save. Your calendar then alerts you even when Back to Car is closed. The app cannot change or delete that event later, so if you leave early or change the time, delete it yourself.
+Pick how long you paid for, or type the end time printed on the ticket. While Back to Car is on screen, it sounds an alarm before the meter ends and when it ends; pick the sound in Settings. With the app closed, the alarm for a closed app (Settings) or a calendar reminder alerts you. Remind me makes a calendar file: open it, check that the event has a reminder, and tap Save. The app cannot change or delete that event later, so if you leave early or change the time, delete it yourself.
 
-*Basis: me (brief 11); S12 §3.6.6; synthesis section 9 (check the reminder after import).*
+*Basis: me (brief 11); S12 §3.6.6; synthesis section 9 (check the reminder after import); `[rev 3]` alarm on screen and for a closed app.*
 
 ### `tips.offline`: Without mobile data
 
@@ -421,9 +447,9 @@ After the first visit the app works fully offline. GPS needs no mobile data, but
 
 ### `tips.data`: Your data
 
-Your spots stay on this phone; the app sends nothing anywhere. Clearing Chrome's data for this site deletes them, so use Export in Settings for a copy. Installing the app on the home screen helps Chrome keep the data.
+Your spots stay on this phone and are never sent anywhere. Clearing Chrome's data for this site deletes them, so use Export in Settings for a copy. Installing the app on the home screen helps Chrome keep the data.
 
-*Basis: S15; S16; me.*
+*Basis: S15; S16; me; `[rev 3]` "never sent anywhere": the optional alarm server gets times, not spots.*
 
 ---
 
@@ -437,7 +463,8 @@ Sources as shown in the app. The full references for you are in RESEARCH_SYNTHES
 | `about.name` | Back to Car | me |
 | `about.version` | Version {version} | — |
 | `about.line` | Save where you parked, then follow the arrow back. Works offline. | AI idea |
-| `about.privacy` | Your spots stay on this phone. Back to Car sends nothing anywhere. | me |
+| `about.privacy` | Your spots stay on this phone. Back to Car sends nothing anywhere. | me; shown when the build has no push server |
+| `about.privacyPush` | Your spots stay on this phone and are never sent anywhere. If you turn on the alarm for a closed app, the alarm server gets only the alarm times and a push address made by Chrome, and deletes them after the last alarm. | `[rev 3]` Shown instead when the build has a push server (R46) |
 | `about.wmm` | Magnetic declination: World Magnetic Model 2025, by the NOAA National Centers for Environmental Information and the British Geological Survey. Public domain. | S07 |
 | `about.wmmOutdated` | The magnetic model is out of date since 2030, so directions may be slightly less exact. | AI idea (5.4) |
 | `about.veness` | Distance and bearing formulas after Chris Veness, Movable Type Scripts (movable-type.co.uk). | S09 |
@@ -500,6 +527,15 @@ Only with Settings → Testing → Test panel on (R44). The panel uses the same 
 | `ics.description` | Made by Back to Car. Delete this event if you leave early. | me (brief 11) |
 | `ics.alarm` | Parking meter ends in {lead} min | synthesis card 11 |
 | `ics.alarmNow` | Parking meter ends now | AI idea (lead 0) |
+
+**Closed-app notification** `[rev 3]` (R46; `public/push-sw.js` holds a copy, and `tests/content.test.ts` checks they match). The service worker fills `{min}` and `{time}` from the meter stored on the phone.
+
+| Key | Text | Basis |
+|---|---|---|
+| `push.title` | Parking meter | `[rev 3]` |
+| `push.soon` | Ends in {min} min, at {time}. | `[rev 3]` |
+| `push.end` | Time is up. It ended at {time}. | `[rev 3]` |
+| `push.generic` | Check your parking meter. | `[rev 3]` When the phone holds no meter any more |
 
 **File names**
 

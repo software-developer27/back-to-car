@@ -1,0 +1,21 @@
+# Back to Car alarm server (R46). Deploy: see server/README.md.
+name = "back-to-car-push"
+main = "src/index.ts"
+compatibility_date = "2025-09-01"
+
+[[durable_objects.bindings]]
+name = "REMINDERS"
+class_name = "ReminderObject"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["ReminderObject"]
+
+[vars]
+# The app's address, exactly as in the browser (no slash at the end).
+ALLOWED_ORIGIN = "https://back-to-car-app.pages.dev"
+# From `npm run vapid-keys` in the app folder.
+VAPID_PUBLIC_KEY = ""
+VAPID_SUBJECT = "mailto:you@example.com"
+
+# Secret, not here: npx wrangler secret put VAPID_PRIVATE_KEY

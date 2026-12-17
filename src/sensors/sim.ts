@@ -100,7 +100,7 @@ export class SimSensors implements SensorHub {
     this.wakeHeld = false;
   }
   onWakeReleased(): void {}
-  vibrate(): void {}
+  vibrate(_ms?: number | number[]): void {}
   async requestSensorPermission(): Promise<'granted' | 'denied' | 'unknown'> {
     this.cfg.needsSensorPermission = false;
     return this.cfg.sensorAnswer ?? 'granted';

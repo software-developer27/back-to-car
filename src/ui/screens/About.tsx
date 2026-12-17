@@ -12,7 +12,7 @@ export function AboutScreen() {
         <p className="text-muted">{t('about.version', { version: APP_VERSION })}</p>
       </div>
       <p>{t('about.line')}</p>
-      <p>{t('about.privacy')}</p>
+      <p>{t(rt.push ? 'about.privacyPush' : 'about.privacy')}</p>
       <div className="flex flex-col gap-3 rounded-2xl border border-line bg-card p-4 text-[16px] leading-relaxed">
         <p>{t('about.wmm')}</p>
         {wmmOutdated(rt.clock.now()) && <p className="text-warn">{t('about.wmmOutdated')}</p>}

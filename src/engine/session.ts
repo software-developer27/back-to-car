@@ -5,7 +5,7 @@
 import { t, type StringKey, type Vars } from '../data/content';
 import type { Fix, Settings, Spot } from './types';
 import { makeSpotId } from './types';
-import { ParkCombiner, type Estimate, type ParkResult, type StopReason } from './combiner';
+import { ParkCombiner, cleanFix, MAX_SAVE_MS, MIN_SAVE_MS, NO_FIX_MS, type Estimate, type ParkResult, type StopReason } from './combiner';
 import { CompassMonitor, HeadingFilter, compassHeading, MIN_HORIZONTAL, type NoCompassReason, type OrientationSupport } from './heading';
 import { WalkingTracker, SentencePicker, compassWord, relWord, type WalkSentence } from './walking';
 import { BuzzController, CloseViewController, CompassCare, closeN, combinedAcc, theta, thetaHead, thetaPos, wedgeHalf } from './guidance';
@@ -59,7 +59,9 @@ export type EngineEvent =
   | { type: 'wake'; now: number; state: 'held' | 'refused' | 'released' }
   | { type: 'setMeter'; now: number; end: number | null }
   | { type: 'remind'; now: number }
-  | { type: 'hideBanner'; now: number; id: BannerId };
+  | { type: 'hideBanner'; now: number; id: BannerId }
+  /** Revision 3 (finding 2): storage refused writes; the app now runs on in-memory storage (R42). */
+  | { type: 'storage'; now: number; noStorage: true };
 
 export type Effect =
   | { type: 'gps'; on: true; timeout: number }
@@ -73,7 +75,9 @@ export type Effect =
   | { type: 'delete'; id: string }
   | { type: 'download'; name: string; mime: string; content: string }
   | { type: 'announce'; text: string }
-  | { type: 'toast'; key: StringKey };
+  | { type: 'toast'; key: StringKey }
+  /** Revision 3 (your note 2): the meter alarm while the app is on screen: "soon" at the lead time, "end" at 0. */
+  | { type: 'alarm'; kind: 'soon' | 'end'; end: number; min: number };
 
 export interface Deps {
   declination: (lat: number, lon: number, now: number) => number;
@@ -187,6 +191,8 @@ export class SessionEngine {
   meterNote: MeterNote | null = null;
   private meterFired = new Set<number>();
   private meterLow = new Set<number>();
+  private meterSoon = new Set<number>();
+  private meterSoonArmed = new Set<number>();
 
   private fx: Effect[] = [];
 
@@ -219,9 +225,12 @@ export class SessionEngine {
       case 'tapPark':
         this.onTapPark();
         break;
-      case 'fix':
-        this.onFix({ ...ev.fix, at: this.now });
+      case 'fix': {
+        // Revision 3, finding 1: unusable fixes are dropped; ±m below 1 m counts as 1 m.
+        const f = cleanFix(ev.fix);
+        if (f) this.onFix({ ...f, at: this.now });
         break;
+      }
       case 'geoError':
         if (ev.code === 1) this.onLocationRefused();
         break;
@@ -276,6 +285,9 @@ export class SessionEngine {
         break;
       case 'hideBanner':
         this.hiddenBanners.add(ev.id);
+        break;
+      case 'storage':
+        this.noStorage = true;
         break;
     }
     return this.fx;
@@ -541,7 +553,7 @@ export class SessionEngine {
           this.flushWrite(false);
         }
       }
-      if (s.combiner.stableGood(this.now)) this.finishSaving('good');
+      if (this.mayStopByItself(s) && s.combiner.stableGood(this.now)) this.finishSaving('good');
       return;
     }
     if (this.mode !== 'find' || !this.onMain) return;
@@ -578,6 +590,21 @@ export class SessionEngine {
     this.markWalking();
   }
 
+  /** R8(a) revision 3: saving runs at least 10 s (counted as in R8 b) before it stops on a good signal. */
+  private mayStopByItself(s: SavingState): boolean {
+    return s.clockStart !== null && this.now - s.clockStart >= MIN_SAVE_MS;
+  }
+
+  /**
+   * Revision 3, finding 5: while Saving, the stored spot already carries the rough mark the
+   * estimate would get (weak or old; "moved" is only known at the end), so a spot left behind by a
+   * killed app still offers Save here. The final result overwrites it (R11).
+   */
+  private provisionalRough(e: Estimate): Pick<Spot, 'poor' | 'poorReason'> {
+    const poor = e.acc > 30 || e.old;
+    return { poor, poorReason: !poor ? null : e.old ? 'old' : 'weak' };
+  }
+
   private createSpot(e: Estimate): void {
     const s = this.saving!;
     this.spot = {
@@ -590,8 +617,7 @@ export class SessionEngine {
       fixTime: isoLocal(e.fixTime),
       fixesUsed: e.fixesUsed,
       method: e.method,
-      poor: false,
-      poorReason: null,
+      ...this.provisionalRough(e),
       leftEarly: false,
       savedAtExit: false,
       exitSavedAt: null,
@@ -616,6 +642,7 @@ export class SessionEngine {
       fixTime: isoLocal(e.fixTime),
       fixesUsed: e.fixesUsed,
       method: e.method,
+      ...this.provisionalRough(e),
     });
   }
 
@@ -815,8 +842,10 @@ export class SessionEngine {
     if (this.saving) {
       const s = this.saving;
       this.flushWrite(false);
-      if (s.clockStart !== null && this.now - s.clockStart >= 30000) this.finishSaving('timeout');
-      else if (s.combiner.stableGood(this.now)) this.finishSaving('good');
+      // R8(b), R12 revision 3: 45 s once a usable fix exists, 30 s without one.
+      const limit = s.combiner.hasUsable() ? MAX_SAVE_MS : NO_FIX_MS;
+      if (s.clockStart !== null && this.now - s.clockStart >= limit) this.finishSaving('timeout');
+      else if (this.mayStopByItself(s) && s.combiner.stableGood(this.now)) this.finishSaving('good');
     }
     if (this.mode === 'find' && this.onMain) {
       this.markWalking();
@@ -829,20 +858,31 @@ export class SessionEngine {
     this.checkMeter();
   }
 
-  /** R33 (revision 2): the low announcement, the end buzz and meter.timeUp once per meter end, in any state and on any route. */
+  /**
+   * R33 (revision 3): once per meter end, in any state and on any route: the low announcement;
+   * at the lead time the "soon" alarm; at 0 the end alarm (sound, vibration and the Time is up
+   * dialog, carried out by the runtime). Alarms only while the page is visible: a closed app is
+   * reached by the calendar file or the closed-app alarm (5.9). The "soon" alarm needs the meter
+   * to have been seen with more than the lead time left, so setting a short meter does not ring.
+   */
   private checkMeter(): void {
     const end = this.meterEnd();
     if (end === null) return;
     const rem = end - this.now;
+    const leadMs = this.settings.reminderLeadMin * 60000;
+    if (rem > leadMs) this.meterSoonArmed.add(end);
     if (rem > 0 && rem < 10 * 60000 && !this.meterLow.has(end)) {
       this.meterLow.add(end);
       this.announce(t('a11y.say.meterLow', { min: minutesLeft(end, this.now) }));
     }
+    if (rem > 0 && rem <= leadMs && this.meterSoonArmed.has(end) && !this.meterSoon.has(end)) {
+      this.meterSoon.add(end);
+      if (this.visible) this.fx.push({ type: 'alarm', kind: 'soon', end, min: minutesLeft(end, this.now) });
+    }
     if (rem <= 0 && !this.meterFired.has(end)) {
       this.meterFired.add(end);
-      if (this.visible && this.touched && this.settings.vibration && this.env.canVibrate) this.fx.push({ type: 'vibrate', ms: 300 });
       this.announce(t('a11y.say.timeUp'));
-      this.fx.push({ type: 'toast', key: 'meter.timeUp' });
+      if (this.visible) this.fx.push({ type: 'alarm', kind: 'end', end, min: 0 });
     }
   }
 
@@ -975,7 +1015,8 @@ export class SessionEngine {
     const best = s.combiner.bestAcc();
     const ringFrac = best === null ? null : Math.min(1, 0.25 * Math.sqrt(best / 10));
     let status: Msg = { key: 'saving.waiting' };
-    if (best !== null) status = { key: best <= 10 ? 'saving.final' : 'saving.improving', vars: { m: fmtAcc(best) } };
+    // Revision 3: saving runs at least 10 s, so a good ±m says "hold still" until it stops by itself.
+    if (best !== null) status = { key: best <= 10 ? 'saving.holding' : 'saving.improving', vars: { m: fmtAcc(best) } };
     return {
       isExit: s.isExit,
       status,
@@ -1034,6 +1075,9 @@ export class SessionEngine {
     const walkMin = d !== null ? walkingMinutes(d) : null;
     const geo = this.closeGeometry();
     return {
+      // Revision 3, finding 4: Save here stays reachable while it is offered, also when the rough
+      // banner was hidden with × or another banner takes its place.
+      saveHere: this.saveHereOpen() && banner?.action !== 'saveHere',
       sub,
       startReason: this.startReason,
       source: src,

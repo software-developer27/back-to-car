@@ -9,6 +9,14 @@ function cell(v: string | number | boolean | null | undefined): string {
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
+/**
+ * Revision 3, finding 10: free text (an id from an imported file) that a spreadsheet would run as
+ * a formula gets a leading apostrophe. Numbers are not touched, so negative coordinates stay numbers.
+ */
+function text(v: string): string {
+  return /^[=+\-@\t\r]/.test(v) ? `'${v}` : v;
+}
+
 export function parkedMinutes(s: Spot): number | null {
   const a = parseIso(s.savedAt);
   const b = parseIso(s.foundAt);
@@ -22,7 +30,7 @@ export function spotsToCsv(spots: Spot[]): string {
   for (const s of sorted) {
     rows.push(
       [
-        s.id,
+        text(s.id),
         s.status,
         s.savedAt,
         s.foundAt,

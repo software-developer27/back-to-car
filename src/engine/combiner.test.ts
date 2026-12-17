@@ -70,17 +70,15 @@ test('R8, R10 table "Moving fix": no stop at 2 s; Done → spot at 0, ±8 m', ()
   assert.equal(r.acc, 8);
 });
 
-test('R8(a) table "Fast pair": stops at 3.1 s, not before', () => {
+test('R8(a) rev 3 table "Fast pair": the good run must have lasted 5 s (was 3 s)', () => {
   const c = new ParkCombiner('A', 0);
   c.addFix(fx(0, 8, 0, 0.1));
   c.addFix(fx(0, 8, 0, 0.2));
   assert.equal(c.stableGood(200), false);
-  c.addFix(fx(0, 8, 0, 1.1));
-  c.addFix(fx(0, 8, 0, 2.1));
-  assert.equal(c.stableGood(2100), false);
-  assert.equal(c.stableGood(3099), false);
-  c.addFix(fx(0, 8, 0, 3.1));
-  assert.equal(c.stableGood(3100), true);
+  for (let t = 1.1; t < 5.2; t += 1) c.addFix(fx(0, 8, 0, t));
+  assert.equal(c.stableGood(3100), false, 'no longer at 3.1 s');
+  assert.equal(c.stableGood(5099), false);
+  assert.equal(c.stableGood(5100), true);
 });
 
 test('R8(a) a fix in use above 10 m ends the run of good fixes', () => {
@@ -89,8 +87,42 @@ test('R8(a) a fix in use above 10 m ends the run of good fixes', () => {
   c.addFix(fx(0, 12, 0, 2));
   c.addFix(fx(0, 8, 0, 3));
   c.addFix(fx(0, 8, 0, 4));
-  assert.equal(c.stableGood(5000), false, 'run starts at 3 s');
-  assert.equal(c.stableGood(6000), true);
+  assert.equal(c.stableGood(7000), false, 'run starts at 3 s');
+  assert.equal(c.stableGood(8000), true);
+});
+
+test('R8(a) rev 3: no stop while the best ±m is still improving by 1 m or more; 3 s after the last improvement it may stop', () => {
+  const c = new ParkCombiner('A', 0);
+  [10, 9, 8, 7, 6, 5, 4].forEach((acc, i) => c.addFix(fx(0, acc, 0, i + 1)));
+  assert.equal(c.stableGood(7000), false, 'improved at 7 s');
+  assert.equal(c.stableGood(9999), false);
+  c.addFix(fx(0, 4.5, 0, 8));
+  c.addFix(fx(0, 4, 0, 9));
+  assert.equal(c.stableGood(10000), true, 'run since 1 s, last improvement at 7 s');
+});
+
+test('R8(d) rev 3: a coarse network fix corrected by much sharper satellite fixes with no speed is not a move (your note: "25 m after 2–3 s")', () => {
+  const c = new ParkCombiner('A', 0);
+  c.addFix(fx(0, 25, null, 1)); // network fix
+  assert.equal(c.addFix(fx(40, 12, null, 2)).moved, false, 'far: waits');
+  assert.equal(c.addFix(fx(41, 10, null, 3)).moved, false, 'settled, not moved');
+  const r = c.finish('done', 3000)!;
+  assert.ok(near(eastOf(r), 41, 0.1));
+  assert.equal(r.acc, 10);
+  assert.equal(r.leftEarly, false);
+  assert.equal(c.dots()[0].used, false, 'the network fix was dropped');
+});
+
+test('R10 rev 3 finding 1: cleanFix drops fixes without a position and lifts ±m below 1 m to 1 m', async () => {
+  const { cleanFix } = await import('./combiner');
+  const base = { lat: 46, lon: 14, acc: 5, ts: 1, speed: 0, heading: null };
+  assert.equal(cleanFix({ ...base, acc: 0 })!.acc, 1);
+  assert.equal(cleanFix({ ...base, acc: -3 })!.acc, 1);
+  assert.equal(cleanFix({ ...base, acc: NaN }), null);
+  assert.equal(cleanFix({ ...base, lat: NaN }), null);
+  assert.equal(cleanFix({ ...base, lon: 200 }), null);
+  assert.equal(cleanFix({ ...base, speed: NaN })!.speed, null);
+  assert.equal(cleanFix({ ...base, acc: 0.4 })!.acc, 1);
 });
 
 test('R8(a), R10 table "Two old good fixes": no stop by (a)', () => {

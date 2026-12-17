@@ -7,6 +7,8 @@ import { RuntimeProvider, STORE_BUILD } from './state/context';
 import { IdbStore } from './storage/store';
 import { RealSensors } from './sensors/real';
 import { declinationAt, wmmOutdated } from './data/wmmModel';
+import { WebAudioTones } from './state/alarm';
+import { browserPush, pushConfigFromEnv } from './state/push';
 
 async function boot() {
   const params = new URLSearchParams(location.search);
@@ -23,7 +25,15 @@ async function boot() {
     afterStart = made.afterStart;
     previewUi = made.ui;
   } else {
-    rt = new AppRuntime(new IdbStore(), new RealSensors(), { now: () => Date.now() }, { declination: declinationAt, wmmOutdated, storeBuild: STORE_BUILD });
+    // Revision 3: meter alarm sounds; the closed-app alarm only when the build names a push server.
+    const push = import.meta.env.PROD ? pushConfigFromEnv(import.meta.env) : null;
+    rt = new AppRuntime(new IdbStore(), new RealSensors(), { now: () => Date.now() }, {
+      declination: declinationAt,
+      wmmOutdated,
+      storeBuild: STORE_BUILD,
+      tones: new WebAudioTones(),
+      push: push ? browserPush(push) : null,
+    });
   }
 
   document.addEventListener('visibilitychange', () => rt.visibility(document.visibilityState === 'visible'));

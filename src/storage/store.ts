@@ -43,6 +43,9 @@ export interface Store {
   rawDump(): Promise<unknown>;
   /** Start again (R42): close our connection, delete the database and wait for the result. */
   destroy(): Promise<DestroyResult>;
+  /** Small app records in the meta store (revision 3: the closed-app alarm's job). */
+  getMeta(key: string): Promise<unknown>;
+  putMeta(key: string, value: unknown): Promise<void>;
 }
 
 /** Mirror of the colour choice, read before the database opens (section 6). */
@@ -113,6 +116,14 @@ export class IdbStore implements Store {
 
   async putSpot(s: Spot): Promise<void> {
     await (await this.open()).put('spots', s);
+  }
+  async getMeta(key: string): Promise<unknown> {
+    return (await this.open()).get('meta', key);
+  }
+  async putMeta(key: string, value: unknown): Promise<void> {
+    const db = await this.open();
+    if (value === null || value === undefined) await db.delete('meta', key);
+    else await db.put('meta', value, key);
   }
   async deleteSpot(id: string): Promise<void> {
     await (await this.open()).delete('spots', id);
@@ -187,6 +198,14 @@ export class MemoryStore implements Store {
   spots = new Map<string, Spot>();
   settings: Settings | null = null;
   failLoad: unknown = null;
+  meta = new Map<string, unknown>();
+  async getMeta(key: string) {
+    return this.meta.get(key);
+  }
+  async putMeta(key: string, value: unknown) {
+    if (value === null || value === undefined) this.meta.delete(key);
+    else this.meta.set(key, structuredClone(value));
+  }
   constructor(spots: Spot[] = [], settings: Settings | null = null) {
     for (const s of spots) this.spots.set(s.id, { ...s });
     this.settings = settings;
@@ -215,6 +234,7 @@ export class MemoryStore implements Store {
     this.spots.clear();
     this.settings = null;
     this.failLoad = null;
+    this.meta.clear();
   }
   async rawDump() {
     return this.failLoad ?? { spots: [...this.spots.values()], settings: this.settings };

@@ -1,23 +1,26 @@
-import { defineConfig, type Plugin } from 'vite';
+import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { strings } from './src/data/content';
+import { pushConfigFromEnv } from './src/state/pushConfig';
 
 // Content Security Policy (PROTOCOL_SPEC 5.12): only in production builds, because the dev
 // server needs inline scripts for hot reload. scripts/check-dist.mjs checks the built page.
-export const CSP =
-  "default-src 'self'; connect-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; " +
+// Revision 3 (R46): a build with a push server may also connect to that one origin, nothing else.
+export const cspFor = (pushOrigin: string | null) =>
+  `default-src 'self'; connect-src 'self'${pushOrigin ? ` ${pushOrigin}` : ''}; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; ` +
   "script-src 'self'; object-src 'none'; base-uri 'self'";
+export const CSP = cspFor(null);
 
-function csp(): Plugin {
+function csp(pushOrigin: string | null): Plugin {
   return {
     name: 'back-to-car-csp',
     apply: 'build',
     transformIndexHtml(html) {
-      return html.replace('<!--CSP-->', `<meta http-equiv="Content-Security-Policy" content="${CSP}" />`);
+      return html.replace('<!--CSP-->', `<meta http-equiv="Content-Security-Policy" content="${cspFor(pushOrigin)}" />`);
     },
   };
 }
@@ -59,6 +62,8 @@ function licences(): Plugin {
 
 export default defineConfig(({ mode }) => {
   const store = mode === 'store';
+  const push = pushConfigFromEnv(loadEnv(mode, process.cwd(), 'VITE_'));
+  const pushOrigin = push ? new URL(push.url).origin : null;
   return {
     base: './',
     build: {
@@ -70,12 +75,12 @@ export default defineConfig(({ mode }) => {
     },
     plugins: [
       react(),
-      csp(),
+      csp(pushOrigin),
       licences(),
       VitePWA({
         registerType: 'prompt', // R45: a new version waits; never reloads by itself
         injectRegister: null, // registered in src/state/pwa.ts (no inline script, CSP-safe)
-        includeAssets: ['favicon.svg', 'theme-init.js', 'icons/*.png'],
+        includeAssets: ['favicon.svg', 'theme-init.js', 'push-sw.js', 'icons/*.png'],
         manifest: {
           id: './',
           name: strings['manifest.name'],
@@ -106,6 +111,8 @@ export default defineConfig(({ mode }) => {
           navigateFallback: 'index.html',
           runtimeCaching: [], // no runtime caching of other sites
           cleanupOutdatedCaches: true,
+          // Revision 3 (R46): shows the closed-app meter alarm; makes no network requests.
+          importScripts: ['push-sw.js'],
         },
         devOptions: { enabled: false },
       }),

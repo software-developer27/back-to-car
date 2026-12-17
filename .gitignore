@@ -6,3 +6,9 @@ dist-store
 test-results
 playwright-report
 shots/
+
+# Optional alarm server (revision 3)
+server/node_modules
+.wrangler
+.dev.vars
+.env.local

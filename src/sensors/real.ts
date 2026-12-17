@@ -147,7 +147,7 @@ export class RealSensors implements SensorHub {
     this.wakeReleasedCb = cb;
   }
 
-  vibrate(ms: number): void {
+  vibrate(ms: number | number[]): void {
     try {
       navigator.vibrate?.(ms);
     } catch {

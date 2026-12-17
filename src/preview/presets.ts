@@ -61,9 +61,10 @@ export function spot(o: Partial<Spot> = {}, minutesAgo = 25): Spot {
 const at = (x: number, y: number) => fromLocal(ORIGIN, x, y);
 const mins = (m: number) => isoLocal(BASE_TIME + m * 60000);
 
+/** Revision 3: saving runs at least 10 s before it stops on a good signal. */
 function goodPark(c: Ctx, acc = 6) {
   c.send('tapPark');
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 11; i++) {
     c.step(1000);
     c.fix(i % 2 ? 0.6 : 0, 0, acc);
   }
@@ -112,6 +113,14 @@ export const PRESETS: Record<string, Preset> = {
       c.fix(0, 0, 14);
     },
   },
+  // Revision 3: the meter alarm dialog and the "soon" notice, and Save here kept after × (finding 4).
+  'find-alarm': { spots: [spot({ meterEnd: mins(0.2) })], sim: { you: { x: -150, y: -185, acc: 8 }, touched: true }, script: (c) => c.step(15000) },
+  'find-meter-soon': { spots: [spot({ meterEnd: mins(10.1) })], sim: { you: { x: -150, y: -185, acc: 8 }, touched: true }, script: (c) => c.step(10000) },
+  'find-save-here-hidden': {
+    spots: [spot({ accuracyM: 48, poor: true, poorReason: 'weak' }, 6)],
+    sim: { you: { x: -120, y: -60, acc: 9 }, touched: true },
+    script: (c) => c.rt.hideBanner('rough'),
+  },
   saved: { script: (c) => goodPark(c) },
   'saved-meter': {
     script: (c) => {
@@ -123,7 +132,7 @@ export const PRESETS: Record<string, Preset> = {
     sim: { you: { x: 0, y: 0, acc: 45 } },
     script: (c) => {
       c.send('tapPark');
-      for (let i = 0; i < 31; i++) {
+      for (let i = 0; i < 46; i++) {
         c.step(1000);
         c.fix(0, 0, 45);
       }
@@ -146,7 +155,7 @@ export const PRESETS: Record<string, Preset> = {
     sim: { you: { x: 60, y: 30, acc: 6 } },
     script: (c) => {
       c.send('saveHere');
-      for (let i = 0; i < 4; i++) {
+      for (let i = 0; i < 11; i++) {
         c.step(1000);
         c.fix(60, 30, 6);
       }

@@ -25,15 +25,32 @@ export function parseOther(input: OtherInput, now: number): OtherResult {
   const h = Number(m[1]);
   const min = Number(m[2]);
   if (h > 23 || min > 59) return { error: 'meter.other.errEnd' };
-  const d = new Date(now);
-  d.setHours(h, min, 0, 0);
-  let end = d.getTime();
-  if (end <= now) {
-    const t = new Date(end);
-    t.setDate(t.getDate() + 1); // keeps the clock time across a daylight-saving change
-    end = t.getTime();
+  // Revision 3, finding 9: the next moment the local clock shows h:min. On the 25-hour day a time
+  // can come twice (the second one may be the next); on the 23-hour day it may not come at all,
+  // and then the clock time just after the gap is used (the screen shows the end it set).
+  const shows = (ms: number) => {
+    const d = new Date(ms);
+    return d.getHours() === h && d.getMinutes() === min;
+  };
+  // Day by day: today's occurrence if it is still ahead (the earlier one on the 25-hour day),
+  // else tomorrow's. A time in today's skipped hour gives the moment just after the gap.
+  let end: number | null = null;
+  for (const day of [0, 1]) {
+    const d = new Date(now);
+    d.setDate(d.getDate() + day); // keeps the clock time across a daylight-saving change
+    d.setHours(h, min, 0, 0);
+    const c = d.getTime();
+    const found = [c - 3600000, c, c + 3600000].filter((x) => x > now && shows(x));
+    if (found.length) {
+      end = Math.min(...found);
+      break;
+    }
+    if (c > now && ![c - 3600000, c, c + 3600000].some(shows)) {
+      end = c; // the clock never shows h:min that day
+      break;
+    }
   }
-  if (end - now > 24 * 3600000 || end <= now) return { error: 'meter.other.errEnd' };
+  if (end === null || end - now > 24 * 3600000 || end <= now) return { error: 'meter.other.errEnd' };
   return { end };
 }
 

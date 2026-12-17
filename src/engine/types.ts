@@ -30,10 +30,16 @@ export interface Spot {
 
 export type Colours = 'system' | 'light' | 'dark';
 export type LeadMin = 5 | 10 | 15 | 30;
+/** Revision 3: the meter alarm's sound while the app is on screen. */
+export type AlarmSoundId = 'chime' | 'beeps' | 'rising' | 'off';
 
 export interface Settings {
   vibration: boolean;
   reminderLeadMin: LeadMin;
+  /** Revision 3: meter alarm sound (default chime). */
+  alarmSound: AlarmSoundId;
+  /** Revision 3: closed-app alarm through the optional push server (default off). */
+  pushAlarm: boolean;
   colours: Colours;
   testing: {
     panel: boolean;
@@ -48,6 +54,8 @@ export interface Settings {
 export const defaultSettings = (updatedAt: string): Settings => ({
   vibration: true,
   reminderLeadMin: 10,
+  alarmSound: 'chime',
+  pushAlarm: false,
   colours: 'system',
   testing: { panel: false, ignoreCompass: false, parkMethod: 'A', alarmForm: 'B', trueNorth: true },
   updatedAt,

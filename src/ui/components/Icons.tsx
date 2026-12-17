@@ -34,6 +34,19 @@ export const ClockIcon = () => (
     <path d="M12 7.5V12l3 2" />
   </svg>
 );
+/** Revision 3: the parking sign on the Park here button (own drawing). */
+export const ParkSign = () => (
+  <svg viewBox="0 0 64 64" aria-hidden="true" className="h-full w-full">
+    <rect x="4" y="4" width="56" height="56" rx="14" fill="var(--on-accent)" />
+    <path d="M21 13h13.5a12.5 12.5 0 0 1 0 25H30v13h-9zM30 21v9h4.5a4.5 4.5 0 0 0 0-9z" fill="var(--accent-lo)" fillRule="evenodd" />
+  </svg>
+);
+export const BellIcon = ({ size = 56 }: { size?: number }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" {...common}>
+    <path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z" />
+    <path d="M10 20.5a2 2 0 0 0 4 0M12 3v2" />
+  </svg>
+);
 export const ChevronIcon = () => (
   <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" {...common}>
     <path d="M9 5l7 7-7 7" />
