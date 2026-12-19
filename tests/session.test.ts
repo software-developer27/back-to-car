@@ -107,7 +107,7 @@ test('R5 a meter that ended while the app was closed shows "Time is up · N min 
   assert.equal(s.has('vibrate'), false, 'no buzz for a meter that ended while closed');
 });
 
-test('R6 Park here: persistent storage asked in the same tap, then watchPosition with timeout 30 s (acceptance 2)', () => {
+test('R6 I parked here: persistent storage asked in the same tap, then watchPosition with timeout 30 s (acceptance 2)', () => {
   const s = new Sim();
   s.init(null);
   const out = s.send({ type: 'tapPark' });
@@ -116,7 +116,7 @@ test('R6 Park here: persistent storage asked in the same tap, then watchPosition
   assert.equal(s.e.mode, 'saving');
 });
 
-test('R6 location refused during Saving → banner on Park; Park here retries', () => {
+test('R6 location refused during Saving → banner on Park; I parked here retries', () => {
   const s = new Sim();
   s.init(null);
   s.send({ type: 'tapPark' });
@@ -254,7 +254,7 @@ test('R9 ±m shown never drops below the best single fix, method A and B (accept
   }
 });
 
-test('R11 weak: every fix above ±30 m → rough, saved.weak, Save here for 30 min (acceptance 5)', () => {
+test('R11 weak: every fix above ±30 m → rough, saved.weak, Save this exit for 30 min (acceptance 5)', () => {
   const s = new Sim();
   s.init(null);
   s.send({ type: 'tapPark' });
@@ -281,7 +281,7 @@ test('R11 old fix → saved.old with its age', () => {
   assert.equal(v.saveHere, true);
 });
 
-test('R11, R12 moving off within 10 s with ±45 m → saved.moved and no Save here; no fix in 30 s → park.noPosition (acceptance 6)', () => {
+test('R11, R12 moving off within 10 s with ±45 m → saved.moved and no Save this exit; no fix in 30 s → park.noPosition (acceptance 6)', () => {
   const s = new Sim();
   s.init(null);
   s.send({ type: 'tapPark' });
@@ -302,7 +302,7 @@ test('R11, R12 moving off within 10 s with ±45 m → saved.moved and no Save he
   assert.equal(n.saves().length, 0, 'nothing saved');
 });
 
-test('R13 Save here replaces position and ±m, keeps parking time and meter, marks saved at exit (acceptance 7)', () => {
+test('R13 Save this exit replaces position and ±m, keeps parking time and meter, marks saved at exit (acceptance 7)', () => {
   const s = new Sim();
   s.init(null);
   s.send({ type: 'tapPark' });
@@ -352,7 +352,7 @@ test('R13 a worse exit save keeps the old spot; no fix → exitNoPosition; Cance
   assert.equal(s.e.spot!.accuracyM, 40);
 });
 
-test('R13, R14 Save here only for weak or old, within 30 min of the first save, also after a rough exit save', () => {
+test('R13, R14 Save this exit only for weak or old, within 30 min of the first save, also after a rough exit save', () => {
   const s = new Sim();
   s.init(null);
   s.send({ type: 'tapPark' });
@@ -369,7 +369,7 @@ test('R13, R14 Save here only for weak or old, within 30 min of the first save, 
   s.advance(2 * 60000);
   assert.equal(s.e.savedView()!.saveHere, false, 'counted from the first save');
   s.send({ type: 'saveHere' });
-  assert.equal(s.e.mode, 'saved', 'no Save here after 30 min');
+  assert.equal(s.e.mode, 'saved', 'no Save this exit after 30 min');
 });
 
 test('R15 Car saved runs no sensors; R16 2 min hidden → Find, 30 s → still Car saved (acceptance 8)', () => {
@@ -532,7 +532,7 @@ test('R25 Close view at 15 m or inside the combined ±m; "within about N m" (acc
   const v = s.e.findView()!;
   assert.ok(v.close);
   assert.equal(v.close!.n, 30); // 14 + 11.3 = 25.3 → 30
-  assert.ok(s.has('announce', (f) => f.text.startsWith('Close view.')));
+  assert.ok(s.has('announce', (f) => f.text.startsWith('You are near your car.')));
   s.fix(0, -19, 8);
   assert.ok(s.e.findView()!.close, 'stays on below 1.3 T');
   s.fix(0, -20, 8);
@@ -642,7 +642,7 @@ test('R31 Found it: History, sensors off, Undo 10 s restores the spot and Find (
   assert.equal(s.e.mode, 'park');
 });
 
-test('R31 guidance mode = walking when walking mode was used; tapping Park here ends the Undo window', () => {
+test('R31 guidance mode = walking when walking mode was used; tapping I parked here ends the Undo window', () => {
   const s = new Sim();
   s.init(makeSpot(), {}, settings({ ignoreCompass: true }));
   s.fix(0, -100, 8);
@@ -654,7 +654,7 @@ test('R31 guidance mode = walking when walking mode was used; tapping Park here 
   assert.equal(s.e.undo, null);
 });
 
-test('R32 the meter is set as an absolute end on Saving (before the first fix), Car saved and Find; No meter clears it', () => {
+test('R32 the meter is set as an absolute end on Saving (before the first fix), Car saved and Find; No time limit clears it', () => {
   const s = new Sim();
   s.init(null);
   s.send({ type: 'tapPark' });
@@ -676,10 +676,10 @@ test('R33 rev 3: the "soon" alarm at the lead time, the end alarm once at 0, whi
   const s = new Sim();
   s.init(makeSpot({ meterEnd: isoLocal(T0 + 11 * 60000) }), { hasBeenActive: true });
   s.advance(60000, 1000);
-  assert.ok(s.has('announce', (f) => f.text === 'Meter: 10 minutes left.') === false);
+  assert.ok(s.has('announce', (f) => f.text === 'Parking: 10 minutes left.') === false);
   assert.ok(s.has('alarm', (f) => f.kind === 'soon' && f.min === 10), 'soon at the 10 min lead');
   s.advance(60000, 1000);
-  assert.ok(s.has('announce', (f) => f.text.startsWith('Meter: ')));
+  assert.ok(s.has('announce', (f) => f.text.startsWith('Parking: ')));
   s.advance(9 * 60000, 1000);
   assert.equal(s.e.meterView().pill.key, 'meter.pill.up');
   assert.equal(s.fx.filter((f) => f.type === 'alarm' && f.kind === 'end').length, 1);
@@ -701,12 +701,12 @@ test('R33 rev 3: no "soon" alarm for a meter set with less than the lead time le
   assert.ok(h.has('announce', (f) => f.text === 'Time is up.'));
 });
 
-test('R34 Remind me: calendar file download, reminder made, lead from Settings', () => {
+test('R34 Add to calendar: calendar file download, reminder made, lead from Settings', () => {
   const s = new Sim();
   s.init(makeSpot({ meterEnd: isoLocal(T0 + 60 * 60000) }), {}, settings({ reminderLeadMin: 15 }));
   s.send({ type: 'remind' });
   const dl = s.fx.find((f) => f.type === 'download') as any;
-  assert.equal(dl.name, 'parking-meter_1530.ics');
+  assert.equal(dl.name, 'parking-time_1530.ics');
   assert.equal(dl.mime, 'text/calendar;charset=utf-8');
   assert.match(dl.content, /TRIGGER:-PT15M/);
   assert.equal(s.e.spot!.reminderMade, true);
@@ -714,7 +714,7 @@ test('R34 Remind me: calendar file download, reminder made, lead from Settings',
   assert.equal(s.e.meterView().note!.key, 'meter.remind.done');
 });
 
-test('R35 changing the meter after Remind me shows meter.remind.changed and clears reminder made (acceptance 22)', () => {
+test('R35 changing the meter after Add to calendar shows meter.remind.changed and clears reminder made (acceptance 22)', () => {
   const s = new Sim();
   s.init(makeSpot({ meterEnd: isoLocal(T0 + 60 * 60000) }));
   s.send({ type: 'remind' });

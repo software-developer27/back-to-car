@@ -1,10 +1,10 @@
 // Test panel (3b, R44): live numbers, fix dots, one Copy line. Stores nothing.
-import { useState } from 'react';
+import { useState, type Ref } from 'react';
 import { tu as t } from '../../data/content';
 import { useRt } from '../../state/context';
 import { toLocal } from '../../engine/geo';
 
-export function TestPanel() {
+export function TestPanel({ ref }: { ref?: Ref<HTMLElement> }) {
   const rt = useRt();
   const e = rt.engine;
   const [status, setStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
@@ -22,7 +22,7 @@ export function TestPanel() {
     }
   };
   return (
-    <section className="max-h-[30dvh] shrink-0 overflow-y-auto border-t border-line bg-card px-3 py-2 font-mono text-[13px] leading-tight" aria-label={t('testing.panel')}>
+    <section ref={ref} className="max-h-[30dvh] shrink-0 overflow-y-auto border-t border-line bg-card px-3 py-2 font-mono text-[13px] leading-tight" aria-label={t('testing.panel')}>
       <div className="flex flex-wrap items-start gap-3">
         {/* Wraps instead of fixed columns, so nothing overprints at large text. */}
         <dl className="flex min-w-[10rem] flex-1 flex-wrap gap-x-4 gap-y-0.5">

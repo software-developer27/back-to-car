@@ -101,7 +101,7 @@ export function CloseView({ radiusM, grey, northUp, label }: { radiusM: number; 
       <circle r={RIM / 2} fill="none" stroke="var(--line)" strokeWidth={1} strokeDasharray="3 5" />
       <g clipPath="url(#cv-clip)">
         <g ref={car}>
-          <circle ref={circ} r={20} fill="var(--accent-soft)" stroke={accent} strokeWidth={3} />
+          <circle ref={circ} r={20} fill={grey ? 'var(--line)' : 'var(--accent-soft)'} stroke={accent} strokeWidth={3} />
           <circle r={6} fill={accent} />
         </g>
       </g>
@@ -117,7 +117,8 @@ export function CloseView({ radiusM, grey, northUp, label }: { radiusM: number; 
       {/* you */}
       <circle r={10} fill="var(--paper)" />
       <circle r={7} fill="var(--ink)" />
-      <text x={70} y={86} textAnchor="middle" fontSize={11} fill="var(--muted)" className="tnum">
+      {/* Inside the rim at the bottom, so the label does not cross the line and is not read as the distance. */}
+      <text x={0} y={87} textAnchor="middle" fontSize={11} fill="var(--muted)" stroke="var(--card)" strokeWidth={5} strokeLinejoin="round" paintOrder="stroke" className="tnum">
         {t('close.scale', { n: radiusM })}
       </text>
     </svg>

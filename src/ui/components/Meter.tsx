@@ -1,5 +1,6 @@
 // Meter chips, pill, sheet and the Other dialog (R32–R35, revision 2).
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { tu as t } from '../../data/content';
 import { useRt } from '../../state/context';
 import { endFromMinutes, parseOther } from '../../engine/meter';
@@ -46,18 +47,23 @@ export function OtherDialog({ open, onClose }: { open: boolean; onClose: () => v
   const [value, setValue] = useState('');
   const [error, setError] = useState<string | null>(null);
   const ref = useOverlay<HTMLFormElement>(open, onClose);
+  // Revision 4 (G9): however it was closed, it opens empty and without an old message.
+  useEffect(() => {
+    if (open) return;
+    setValue('');
+    setError(null);
+  }, [open]);
   if (!open) return null;
   const submit = () => {
     const r = parseOther({ kind, value }, rt.clock.now());
     if ('error' in r) setError(t(r.error));
     else {
       rt.setMeter(r.end);
-      setValue('');
-      setError(null);
       onClose();
     }
   };
-  return (
+  // Revision 4 (G9): drawn outside the sheet it was opened from, so that sheet can be made inert.
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center p-5">
       <div className="absolute inset-0 bg-black/50" onClick={onClose} />
       <form
@@ -117,11 +123,12 @@ export function OtherDialog({ open, onClose }: { open: boolean; onClose: () => v
           </Button>
         </div>
       </form>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
-/** Countdown, end time and Remind me; or the chips when no meter is set. The R35 note shows in both cases. */
+/** Countdown, end time and Add to calendar; or the chips when no meter is set. The R35 note shows in both cases. */
 export function MeterBlock({ showChipsWhenEmpty = true }: { showChipsWhenEmpty?: boolean }) {
   const rt = useRt();
   const v = rt.engine.meterView();
@@ -206,22 +213,24 @@ export function AlarmDialog() {
 export function MeterPill({ onOpen }: { onOpen: () => void }) {
   const rt = useRt();
   const v = rt.engine.meterView();
+  const text = t(v.pill.key, v.pill.vars);
   return (
     <button
       type="button"
       onClick={onOpen}
-      aria-label={`${t('a11y.meter')}: ${t(v.pill.key, v.pill.vars)}`}
+      // "Time is up" alone does not say what it is about; the other texts already do.
+      aria-label={v.pill.up ? `${t('a11y.meter')}: ${text}` : text}
       className={`tnum inline-flex min-h-[44px] items-center gap-2 rounded-full border-2 px-4 text-[17px] font-semibold ${
         v.pill.warn ? 'border-warn text-warn' : v.end === null ? 'border-line text-muted' : 'border-edge text-ink'
       }`}
     >
       <ClockIcon />
-      {t(v.pill.key, v.pill.vars)}
+      {text}
     </button>
   );
 }
 
-/** Meter sheet, from the pill on Find and on Car saved (R32 revision 2): chips, Other, No meter, Remind me. */
+/** Meter sheet, from the pill on Find and on Car saved (R32 revision 2): chips, Other, No time limit, Add to calendar. */
 export function MeterSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   return (
     <Sheet open={open} title={t('meter.sheet.title')} closeLabel="menu.close" onClose={onClose}>

@@ -5,10 +5,10 @@
 // TEXT is a copy of CONTENT section 8b (push.*); tests/content.test.ts checks that they match.
 (function () {
   var TEXT = {
-    title: 'Parking meter',
+    title: 'Parking time',
     soon: 'Ends in {min} min, at {time}.',
     end: 'Time is up. It ended at {time}.',
-    generic: 'Check your parking meter.',
+    generic: 'Check your parking time.',
   };
 
   function fill(s, v) {

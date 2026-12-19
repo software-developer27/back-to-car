@@ -98,7 +98,7 @@ const idbSpots = () =>
 
 await step('First open: Park screen (R1)', async () => {
   await page.goto(`${base}#/`);
-  await see('Park here');
+  await see('I parked here');
   await see('Saves where you are now');
   await shot('01-park');
 });
@@ -106,9 +106,9 @@ await step('Service worker installed (offline after the first visit)', async () 
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
   return 'ready';
 });
-await step('Park here → Saving → "hold still", then Car saved by itself after at least 10 s at ±6 m (R6–R8, rev 3)', async () => {
+await step('I parked here → Saving → "hold still", then Car saved by itself after at least 10 s at ±6 m (R6–R8, rev 3)', async () => {
   const t0 = Date.now();
-  await page.getByRole('button', { name: 'Park here' }).click();
+  await page.getByRole('button', { name: 'I parked here' }).click();
   for (let i = 0; i < 6; i++) {
     await setPos(i % 2 ? 0.4 : 0, 0, 6);
     await wait(800);
@@ -127,39 +127,39 @@ await step('Park here → Saving → "hold still", then Car saved by itself afte
   if (spots.length !== 1 || spots[0].status !== 'active') throw new Error('no active spot in IndexedDB');
   return `IndexedDB: 1 active spot, ±${spots[0].accuracyM} m, after ${took.toFixed(1)} s`;
 });
-await step('Meter 1 h → countdown and Remind me → calendar file (R32, R34)', async () => {
+await step('Meter 1 h → countdown and Add to calendar → calendar file (R32, R34)', async () => {
   await page.getByRole('button', { name: '1 h', exact: true }).click();
-  await see('Meter: 1');
-  const f = await download(() => page.getByRole('button', { name: 'Remind me' }).click());
-  if (!/^parking-meter_\d{4}\.ics$/.test(f.name)) throw new Error(`file name ${f.name}`);
+  await see('Parking: 1');
+  const f = await download(() => page.getByRole('button', { name: 'Add to calendar' }).click());
+  if (!/^parking-time_\d{4}\.ics$/.test(f.name)) throw new Error(`file name ${f.name}`);
   if (!f.text.includes('BEGIN:VCALENDAR') || !f.text.includes('TRIGGER:-PT10M') || /GEO|LOCATION/.test(f.text)) throw new Error('calendar file content');
   await see('Calendar file made for');
   return f.name;
 });
-await step('Car saved with a meter: pill opens the sheet; 2 h, then No meter keeps the calendar note (R32, R35 rev 2)', async () => {
-  await page.getByRole('button', { name: /^Parking meter: Meter/ }).click();
-  const sheet = page.getByRole('dialog', { name: 'Parking meter' });
+await step('Car saved with a meter: pill opens the sheet; 2 h, then No time limit keeps the calendar note (R32, R35 rev 2)', async () => {
+  await page.getByRole('button', { name: /^Parking: 1 h/ }).click();
+  const sheet = page.getByRole('dialog', { name: 'Parking time' });
   await sheet.getByRole('button', { name: '2 h', exact: true }).click();
-  await sheet.getByText(loose('Your calendar still has the reminder for')).first().waitFor({ timeout: 3000 });
-  await sheet.getByRole('button', { name: 'No meter', exact: true }).click();
-  await sheet.getByText(loose('Your calendar still has the reminder for')).first().waitFor({ timeout: 3000 });
+  await sheet.getByText(loose('Your calendar may still have the reminder for')).first().waitFor({ timeout: 3000 });
+  await sheet.getByRole('button', { name: 'No time limit', exact: true }).click();
+  await sheet.getByText(loose('Your calendar may still have the reminder for')).first().waitFor({ timeout: 3000 });
   await page.keyboard.press('Escape');
   await sheet.waitFor({ state: 'detached', timeout: 3000 });
-  if (await page.getByRole('button', { name: /^Parking meter/ }).count()) throw new Error('pill still shown without a meter');
-  await see('Your calendar still has the reminder for');
-  return 'pill → sheet → 2 h → No meter; note kept on Car saved';
+  if (await page.getByRole('button', { name: /^Parking/ }).count()) throw new Error('pill still shown without a meter');
+  await see('Your calendar may still have the reminder for');
+  return 'pill → sheet → 2 h → No time limit; note kept on Car saved';
 });
-await step('Other: 0 minutes shows the app message; Escape closes; 1 h and Remind me again (R32, finding 16)', async () => {
+await step('Other: 0 minutes shows the app message; Escape closes; 1 h and Add to calendar again (R32, finding 16)', async () => {
   await page.getByRole('button', { name: 'Other', exact: true }).click();
-  const dlg = page.getByRole('dialog', { name: 'Meter time' });
+  const dlg = page.getByRole('dialog', { name: 'Parking time' });
   await dlg.getByRole('textbox').fill('0');
   await dlg.getByRole('button', { name: 'Set' }).click();
   await dlg.getByText('Enter 1 to 1440 minutes.').waitFor({ timeout: 3000 });
   await page.keyboard.press('Escape');
   await dlg.waitFor({ state: 'detached', timeout: 3000 });
   await page.getByRole('button', { name: '1 h', exact: true }).click();
-  await see('Meter: 1');
-  await download(() => page.getByRole('button', { name: 'Remind me' }).click());
+  await see('Parking: 1');
+  await download(() => page.getByRole('button', { name: 'Add to calendar' }).click());
   await see('Calendar file made for');
 });
 await step('Guide me back → Find: arrow, distance, walking time (R16, R30)', async () => {
@@ -201,13 +201,13 @@ await step('Reload during Find: opens Find again, the meter keeps its end (R1, R
   await setPos(-150, -185, 8);
   await ori(10);
   await see('Found it');
-  await see('Meter: ');
-  return (await page.getByRole('button', { name: /Parking meter/ }).getAttribute('aria-label')) ?? '';
+  await see('Parking: ');
+  return (await page.getByRole('button', { name: /^Parking/ }).getAttribute('aria-label')) ?? '';
 });
 await step('No compass events for 3 s → walking mode; walking gives a sentence (R19, R20)', async () => {
   await page.reload();
   await setPos(-150, -185, 8);
-  await see('No compass on this phone', 8000);
+  await see('The compass is not working', 8000);
   for (let i = 1; i <= 4; i++) {
     await setPos(-150 + i * 7, -185 + i * 9, 5);
     await wait(700);
@@ -235,7 +235,7 @@ await step('Found it → toast with Undo; Undo restores the spot and Find (R31)'
   await see('Spot restored.');
   await see('Found it');
   await page.getByRole('button', { name: 'Found it' }).click();
-  await see('Park here');
+  await see('I parked here');
   const spots = await idbSpots();
   return `status ${spots[0].status}, guided by ${spots[0].guidanceMode}`;
 });
@@ -249,8 +249,8 @@ await step('History: the found spot, then its details (R37)', async () => {
   await see(short);
   await shot('06-history');
   await page.getByText(short).first().click();
-  await see(`Spot of ${long}`);
-  await see('Position');
+  await see(`Parked on ${long}`);
+  await see('Location');
 });
 let backup;
 await step('Export CSV and backup JSON (R38)', async () => {
@@ -266,39 +266,39 @@ await step('Import the backup: summary, Replace with a second confirm (R39)', as
   const file = join(out, 'walkthrough-backup.json');
   writeFileSync(file, backup.text);
   await page.locator('input[type=file]').setInputFiles(file);
-  await see('This backup holds 1 spots');
+  await see('Spots in this backup: 1');
   await page.getByRole('button', { name: 'Replace my data' }).click();
-  await see('Replace deletes the 1 spots');
+  await see('Replace deletes all spots and settings');
   await page.getByRole('button', { name: 'Replace', exact: true }).click();
-  await see('Imported 1 spots.');
+  await see('Spots imported: 1.');
 });
 await step('Back and overlays: Cancel on the confirm, then one Back closes Import; Back closes one layer at a time (A16, acceptance 10)', async () => {
   const file = join(out, 'walkthrough-backup.json');
   await page.locator('input[type=file]').setInputFiles(file);
-  await see('This backup holds 1 spots');
+  await see('Spots in this backup: 1');
   await page.getByRole('button', { name: 'Replace my data' }).click();
-  await see('Replace deletes the 1 spots');
+  await see('Replace deletes all spots and settings');
   // Only the topmost overlay can be reached: the Import dialog beneath is inert.
   const lowerInert = await page.evaluate(() => document.querySelector('[role=dialog]')?.hasAttribute('inert'));
   if (!lowerInert) throw new Error('Import dialog beneath the confirm is not inert');
   await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel', exact: true }).click();
-  await see('This backup holds 1 spots');
+  await see('Spots in this backup: 1');
   // Cancel took its history entry with it, so the next Back closes Import itself.
   await page.goBack();
   await wait(300);
-  if (await page.getByText(loose('This backup holds 1 spots')).count()) throw new Error('after Cancel, one Back did not close Import');
+  if (await page.getByText(loose('Spots in this backup: 1')).count()) throw new Error('after Cancel, one Back did not close Import');
   if (!page.url().endsWith('#/settings')) throw new Error(`left Settings: ${page.url()}`);
   await page.locator('input[type=file]').setInputFiles(file);
-  await see('This backup holds 1 spots');
+  await see('Spots in this backup: 1');
   await page.getByRole('button', { name: 'Replace my data' }).click();
-  await see('Replace deletes the 1 spots');
+  await see('Replace deletes all spots and settings');
   await page.goBack();
   await wait(300);
-  if (await page.getByText(loose('Replace deletes the 1 spots')).count()) throw new Error('confirm still open after Back');
-  await see('This backup holds 1 spots');
+  if (await page.getByText(loose('Replace deletes all spots and settings')).count()) throw new Error('confirm still open after Back');
+  await see('Spots in this backup: 1');
   await page.goBack();
   await wait(300);
-  if (await page.getByText(loose('This backup holds 1 spots')).count()) throw new Error('Import still open after the second Back');
+  if (await page.getByText(loose('Spots in this backup: 1')).count()) throw new Error('Import still open after the second Back');
   if (!page.url().endsWith('#/settings')) throw new Error(`left Settings: ${page.url()}`);
   return 'Cancel → one Back closes Import; Back: confirm, then Import; still on #/settings';
 });
@@ -324,7 +324,7 @@ await step('Colours: Dark, kept after a reload; back to System (DESIGN_SYSTEM §
 await step('Offline reload: the app opens from the service worker (5.12)', async () => {
   await ctx.setOffline(true);
   await page.goto(`${base}#/`);
-  await see('Park here');
+  await see('I parked here');
   await ctx.setOffline(false);
 });
 await step('Chrome reports the app as installable (5.12)', async () => {

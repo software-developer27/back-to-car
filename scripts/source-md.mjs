@@ -28,7 +28,7 @@ const all = walk(root).filter((f) => !SKIP_FILES.has(f) && !f.endsWith('_SOURCE.
 const binary = all.filter((f) => /\.(png|ico|webp|jpg)$/i.test(f));
 const text = all.filter((f) => !binary.includes(f) && !(f in LEFT_OUT));
 
-let md = `Project: back-to-car | Step: 07 (rev 3) | Date: 2026-12-17 | Model: Claude Opus 5.5\n\n# Back to Car: all source in one file\n\n`;
+let md = `Project: back-to-car | Step: 07 (rev 4) | Date: 2026-12-19 | Model: Claude Opus 5.5\n\n# Back to Car: all source in one file\n\n`;
 md += `For a reviewer. ${text.length} text files below, in folder order. To run the checks: write each file back to its path, then \`npm install\` and \`npm run check\` (the missing PNGs only warn). Not included: \`node_modules\`, builds, \`package-lock.json\`; images (${binary.join(', ')}); `;
 md += Object.entries(LEFT_OUT).map(([f, why]) => `\`${f}\` (${why})`).join('; ') + '.\n\n## Files\n\n';
 md += text.map((f) => `- \`${f}\``).join('\n') + '\n';

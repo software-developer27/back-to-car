@@ -102,7 +102,7 @@ test('R40 F3: a failed Reset leaves the screen and the data in step', async () =
 
 // ── F4: the × on the rough banner ──
 
-test('R13, R28 F4: hiding the rough banner with × keeps Save here on Find while it is offered', () => {
+test('R13, R28 F4: hiding the rough banner with × keeps Save this exit on Find while it is offered', () => {
   const s = new Sim();
   s.init(makeSpot({ accuracyM: 48, poor: true, poorReason: 'weak' }));
   s.fix(0, -100, 8);
@@ -112,7 +112,7 @@ test('R13, R28 F4: hiding the rough banner with × keeps Save here on Find while
   s.send({ type: 'hideBanner', id: 'rough' });
   v = s.e.findView()!;
   assert.notEqual(v.banner?.action, 'saveHere');
-  assert.equal(v.saveHere, true, 'a Save here button stays');
+  assert.equal(v.saveHere, true, 'a Save this exit button stays');
   s.advance(31 * 60000, 60000);
   s.fix(0, -100, 8);
   assert.equal(s.e.findView()!.saveHere, false, 'not after the 30 min (R14)');
@@ -120,7 +120,7 @@ test('R13, R28 F4: hiding the rough banner with × keeps Save here on Find while
 
 // ── F5: killed during Saving after a poor first fix ──
 
-test('R7, R11 F5: a spot stored at a poor first fix is marked rough, so a cold start offers Save here', () => {
+test('R7, R11 F5: a spot stored at a poor first fix is marked rough, so a cold start offers Save this exit', () => {
   const s = new Sim();
   s.init(null);
   s.send({ type: 'tapPark' });
@@ -156,10 +156,10 @@ test('R32 F9: on the 25-hour day the end time means the next time the clock show
   assert.deepEqual(r, { end: Date.parse('2026-10-25T01:15:00Z') });
 });
 
-test('R32 F9: on the 23-hour day a time inside the skipped hour gives the time just after it, which the screen shows', () => {
+test('R32 F9: on the 23-hour day a time inside the skipped hour gives the moment just after it, which the screen shows', () => {
   // 29 Mar 2026, Ljubljana: 02:00 CET becomes 03:00 CEST. Now 01:30 CET; 02:30 does not exist that night.
   const now = Date.parse('2026-03-29T00:30:00Z');
-  assert.deepEqual(parseOther({ kind: 'end', value: '02:30' }, now), { end: Date.parse('2026-03-29T01:30:00Z') }); // 03:30 CEST
+  assert.deepEqual(parseOther({ kind: 'end', value: '02:30' }, now), { end: Date.parse('2026-03-29T01:00:00Z') }); // 03:00 CEST (revision 4, G2: was 03:30)
   assert.deepEqual(parseOther({ kind: 'end', value: '04:00' }, now), { end: Date.parse('2026-03-29T02:00:00Z') });
   assert.deepEqual(parseOther({ kind: 'end', value: '01:00' }, now), { end: Date.parse('2026-03-29T23:00:00Z') }, 'earlier means tomorrow, 01:00 CEST');
 });

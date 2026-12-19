@@ -64,5 +64,5 @@ test('tu() keeps numbers and units together on screen; t() leaves file texts unc
   assert.equal(tu('saved.title', { time: '14:32', m: 45 }), 'Car saved 14:32 · ±45\u00A0m');
   assert.equal(tu('find.meta', { dur: '1 h 35 min', m: 10 }), 'about 1\u00A0h 35\u00A0min · ±10\u00A0m');
   assert.equal(tu('close.still'), t('close.still'));
-  assert.equal(t('ics.alarm', { lead: 10 }), 'Parking meter ends in 10 min');
+  assert.equal(t('ics.alarm', { lead: 10 }), 'Parking time ends in 10 min');
 });

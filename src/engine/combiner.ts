@@ -31,7 +31,8 @@ export const MIN_ACC = 1;
  */
 export function cleanFix<T extends Omit<Fix, 'at'>>(f: T): T | null {
   if (!Number.isFinite(f.lat) || !Number.isFinite(f.lon) || f.lat < -90 || f.lat > 90 || f.lon < -180 || f.lon > 180) return null;
-  if (typeof f.acc !== 'number' || Number.isNaN(f.acc) || f.acc === Infinity || !Number.isFinite(f.ts)) return null;
+  // Revision 4 (G8): also no negative ±m, and no time a calendar cannot show.
+  if (!Number.isFinite(f.acc) || f.acc < 0 || Number.isNaN(new Date(f.ts).getTime())) return null;
   const speed = typeof f.speed === 'number' && Number.isFinite(f.speed) && f.speed >= 0 ? f.speed : null;
   const heading = typeof f.heading === 'number' && Number.isFinite(f.heading) ? f.heading : null;
   return { ...f, acc: Math.max(MIN_ACC, f.acc), speed, heading };
@@ -70,8 +71,6 @@ export class ParkCombiner {
   private waitingFar = false;
   private moveFixes: Fix[] = [];
   private firstGood: number | null = null;
-  /** When the best ±m in use last improved by 1 m or more (R8 a, revision 3). */
-  private improvedAt: number | null = null;
   moved = false;
 
   constructor(
@@ -91,9 +90,7 @@ export class ParkCombiner {
   }
 
   private use(f: Fix): void {
-    const prevBest = this.bestAcc();
     this.used.push(f);
-    if (prevBest === null || f.acc <= prevBest - 1) this.improvedAt = f.at;
     if (!isOld(f) && f.acc <= 10 && this.firstGood === null) this.firstGood = f.at;
   }
 
@@ -171,8 +168,11 @@ export class ParkCombiner {
     let i = fresh.length;
     while (i > 0 && fresh[i - 1].acc <= 10) i--;
     const run = fresh.slice(i);
-    const still = this.improvedAt === null || now - this.improvedAt >= STILL_MS;
-    return run.length >= 2 && now - run[0].at >= HOLD_MS && still;
+    if (run.length < 2 || now - run[0].at < HOLD_MS) return false;
+    // Revision 4 (G3): compare with the best ±m of 3 s ago, so many small improvements count together.
+    const best = Math.min(...fresh.map((f) => f.acc));
+    const before = Math.min(...fresh.filter((f) => f.at <= now - STILL_MS).map((f) => f.acc));
+    return best > before - 1;
   }
 
   /** Final result (R10, R11). Null when nothing usable was received (R12). */

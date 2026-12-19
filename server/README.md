@@ -1,4 +1,4 @@
-Project: back-to-car | Step: 07 | Date: 2026-12-17 | Model: Claude Opus 5.5
+Project: back-to-car | Step: 07 (rev 4) | Date: 2026-12-19 | Model: Claude Opus 5.5
 
 # Back to Car alarm server (optional)
 
@@ -8,7 +8,7 @@ Gives the parking-meter alarm when Back to Car is **closed** (PROTOCOL_SPEC R46)
 
 | Stored | Why | Deleted |
 |---|---|---|
-| The push address Chrome made for this phone (a long random URL at Google's push service) | To wake the phone | After the last alarm of that meter, when you change or clear the meter, tap Found it, or when Chrome reports the address gone |
+| The push address Chrome made for this phone (a long random URL at Google's push service) | To wake the phone | After the last alarm of that meter, when you change or clear the parking time, tap Found it (without a connection: the next time you open the app), or when Chrome reports the address gone |
 | One or two times (lead time and meter end) | When to wake it | Same |
 | A hash of a random delete token | So only your app can cancel it | Same |
 
@@ -24,7 +24,7 @@ You need a Cloudflare account (the same one as Pages) and Node 20 or newer.
 4. **Private key.** In `server/`: `npx wrangler secret put VAPID_PRIVATE_KEY` and paste the private value from step 1. It is stored by Cloudflare, not in any file.
 5. **Deploy.** In `server/`: `npm run deploy`. Wrangler prints the address, for example `https://back-to-car-push.<you>.workers.dev`.
 6. **App build.** In Cloudflare Pages → your project → Settings → Environment variables, add `VITE_PUSH_URL` (the address from step 5) and `VITE_VAPID_PUBLIC_KEY` (from step 1), then redeploy the app. (Locally: put both lines in `.env.local` and run `npm run build`.) The build then allows exactly that one address in its Content Security Policy.
-7. **Phone.** Open the app (installed is best), Settings → Meter → **Alarm when the app is closed** → allow notifications. Set a 30 min meter, close the app, and wait for the notification 10 minutes before the end (lead time from Settings).
+7. **Phone.** Open the app (installed is best), Settings → Parking time → **Alarm when the app is closed** → allow notifications. Set a parking time of 30 min, close the app, and wait for the notification 10 minutes before the end (Settings → Reminder before parking ends).
 
 Changing the notification sound: Android lets you choose it per app: phone Settings → Apps → Back to Car (or Chrome, if not installed) → Notifications. A web page cannot set it.
 

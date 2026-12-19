@@ -6,6 +6,7 @@ import { SimClock, SimSensors } from '../sensors/sim';
 import { fromLocal } from '../engine/geo';
 import { tu as t } from '../data/content';
 import { declinationAt, wmmOutdated } from '../data/wmmModel';
+import { isMainRoute } from '../ui/routes';
 import { BASE_TIME, PRESETS, defaultSim, presetSettings, type Ctx } from './presets';
 
 export function createPreview(name: string) {
@@ -19,7 +20,7 @@ export function createPreview(name: string) {
   const store = new MemoryStore(preset.spots ?? [], settings);
   if (preset.damaged) store.failLoad = { spots: [{ id: 42, status: '???' }], note: 'preview: damaged record' };
   let seed = 7;
-  const rt = new AppRuntime(store, sim, clock, { declination: declinationAt, wmmOutdated, random: () => ((seed = (seed * 16807) % 2147483647) / 2147483647) });
+  const rt = new AppRuntime(store, sim, clock, { declination: declinationAt, wmmOutdated, random: () => ((seed = (seed * 16807) % 2147483647) / 2147483647), onMain: isMainRoute(preset.route ?? location.hash) });
   if (preset.route) location.hash = preset.route;
   else if (!location.hash) location.hash = '/';
 

@@ -42,7 +42,7 @@ test('R13 A2: an old spot is replaced by any fresh exit save, whatever its ±m',
   assert.equal(s.e.savedView()!.outcome!.key, 'saved.exitUpdated');
 });
 
-test('R13 A2: weak ±60 plus an exit save of ±45 that ends by a move within 10 s → replaced, reason weak; Save here stays until 30 min', () => {
+test('R13 A2: weak ±60 plus an exit save of ±45 that ends by a move within 10 s → replaced, reason weak; Save this exit stays until 30 min', () => {
   const s = new Sim();
   s.init(makeSpot({ accuracyM: 60, poor: true, poorReason: 'weak', savedAt: isoLocal(T0) }));
   s.send({ type: 'saveHere' });
@@ -243,7 +243,7 @@ test('R19 A6: beta wrapping from 179° to −179° counts as 2°, not 358° (no 
   assert.notEqual(s.e.nocmpReason(), 'frozen');
 });
 
-test('R19 A6: sensor permission denied → walking mode; no Start again; a touch does not ask again', () => {
+test('R19 A6: sensor permission denied → walking mode; no Start button again; a touch does not ask again', () => {
   const s = new Sim();
   s.init(makeSpot(), { needsSensorPermission: true });
   assert.equal(s.e.findView()!.startReason, 'sensors');
@@ -363,17 +363,18 @@ test('R40 A9: re-initialising (Reset, Import) ends any open Undo', () => {
 
 // ── A11, A12, A18: meter ──
 
-test('R35 A11: after Remind me, No meter shows meter.remind.changed', () => {
+test('R35 A11: after Add to calendar, No time limit shows the note without naming a button that is gone (meter.remind.old)', () => {
   const s = new Sim();
   s.init(makeSpot({ meterEnd: isoLocal(T0 + 60 * 60000) }));
   s.send({ type: 'remind' });
   s.send({ type: 'setMeter', end: null });
   const v = s.e.meterView();
   assert.equal(v.end, null);
-  assert.equal(v.note!.key, 'meter.remind.changed');
+  assert.equal(v.remind, 'none', 'no Add to calendar button now');
+  assert.equal(v.note!.key, 'meter.remind.old');
 });
 
-test('R35 A11: after Remind me, a new chip end with milliseconds still shows meter.remind.changed', () => {
+test('R35 A11: after Add to calendar, a new chip end with milliseconds still shows meter.remind.changed', () => {
   // Found in the walk-through: a chip's end is now + N min to the millisecond, the stored end is whole seconds.
   const s = new Sim();
   s.init(makeSpot({ meterEnd: isoLocal(T0 + 60 * 60000) }));
@@ -384,14 +385,15 @@ test('R35 A11: after Remind me, a new chip end with milliseconds still shows met
   assert.equal(v.note?.key, 'meter.remind.changed');
 });
 
-test('R35 A11: Remind me, then 2 h, then No meter: the note stays until a new Remind me', () => {
+test('R35 A11: Add to calendar, then 2 h, then No time limit: the note stays until a new Add to calendar', () => {
   const s = new Sim();
   s.init(makeSpot({ meterEnd: isoLocal(T0 + 60 * 60000) }));
   s.send({ type: 'remind' });
   s.send({ type: 'setMeter', end: T0 + 120 * 60000 });
   s.send({ type: 'setMeter', end: null });
-  assert.equal(s.e.meterView().note?.key, 'meter.remind.changed');
+  assert.equal(s.e.meterView().note?.key, 'meter.remind.old');
   s.send({ type: 'setMeter', end: T0 + 30 * 60000 });
+  assert.equal(s.e.meterView().note?.key, 'meter.remind.changed', 'the button is back, so the note names it again');
   s.send({ type: 'remind' });
   assert.equal(s.e.meterView().note?.key, 'meter.remind.done');
 });

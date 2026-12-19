@@ -1,9 +1,9 @@
 // History (R37, PROTOCOL_SPEC 5.10): current spot first, then found and replaced spots, newest first.
 import { useNavigate, useParams } from 'react-router-dom';
 import { tu as t, type StringKey } from '../../data/content';
-import { useRt } from '../../state/context';
+import { useRt, STORE_BUILD } from '../../state/context';
 import type { Spot } from '../../engine/types';
-import { fmtAcc, fmtDate, fmtDateLong, fmtDur, fmtTime, parseIso } from '../../engine/format';
+import { fmtAcc, fmtDate, fmtDateLong, fmtDur, fmtTime, fmtYmd, parseIso } from '../../engine/format';
 import { parkedMinutes } from '../../engine/csv';
 import { Page } from '../components/Page';
 import { Button } from '../components/Button';
@@ -27,7 +27,13 @@ function SpotRow({ s, onOpen }: { s: Spot; onOpen: () => void }) {
     s.status === 'active'
       ? t('history.currentRow', { date: fmtDate(saved), time: fmtTime(saved), m: fmtAcc(s.accuracyM) })
       : s.status === 'found' && found !== null
-        ? t('history.row', { date: fmtDate(saved), time: fmtTime(saved), time2: fmtTime(found), dur: fmtDur(parkedMinutes(s) ?? 0) })
+        ? t(fmtYmd(saved) === fmtYmd(found) ? 'history.row' : 'history.rowNextDay', {
+            date: fmtDate(saved),
+            date2: fmtDate(found),
+            time: fmtTime(saved),
+            time2: fmtTime(found),
+            dur: fmtDur(parkedMinutes(s) ?? 0),
+          })
         : t('history.rowReplaced', { date: fmtDate(saved), time: fmtTime(saved) });
   const ms = marks(s);
   return (
@@ -101,8 +107,13 @@ export function HistoryDetail() {
     s.status === 'replaced' ? ['history.detail.replaced', when(s.updatedAt)] : ['history.detail.found', when(s.foundAt)],
     ['history.detail.parkedFor', pm === null ? t('history.detail.none') : fmtDur(pm)],
     ['history.detail.accuracy', `±${fmtAcc(s.accuracyM)} m`],
-    ['history.detail.fixes', String(s.fixesUsed)],
-    ['history.detail.method', t(s.method === 'B' ? 'history.detail.methodB' : 'history.detail.methodA')],
+    // Test values: only with the test panel on; they are always in the CSV.
+    ...(!STORE_BUILD && rt.settings.testing.panel
+      ? ([
+          ['history.detail.fixes', String(s.fixesUsed)],
+          ['history.detail.method', t(s.method === 'B' ? 'history.detail.methodB' : 'history.detail.methodA')],
+        ] as [StringKey, string][])
+      : []),
     ['history.detail.rough', rough],
     ['history.detail.leftEarly', yesNo(s.leftEarly)],
     ['history.detail.exit', s.savedAtExit ? when(s.exitSavedAt) : t('history.detail.no')],

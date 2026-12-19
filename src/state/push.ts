@@ -28,6 +28,8 @@ export interface PushJob {
 }
 
 const META_KEY = 'push';
+/** Revision 4 (G1): jobs whose cancel has not reached the server yet; sent again later. */
+const CANCEL_KEY = 'pushCancel';
 /** No new job when less than this is left: the alarm on screen and the calendar cover it. */
 const MIN_AHEAD_MS = 60000;
 const DEBOUNCE_MS = 1500;
@@ -40,6 +42,8 @@ export class PushScheduler {
   job: PushJob | null = null;
   /** The last attempt failed (offline, server down): the meter block says so. */
   failed = false;
+  /** Cancels still to be sent (revision 4): offline, for example in an underground car park. */
+  private toCancel: { id: string; token: string }[] = [];
   private wantedKey: string | null | undefined = undefined;
   private wanted: { end: number; leadMin: number } | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
@@ -56,6 +60,8 @@ export class PushScheduler {
     try {
       const v = (await this.store().getMeta(META_KEY)) as Partial<PushJob> | undefined;
       this.job = v && typeof v.id === 'string' && typeof v.token === 'string' && typeof v.key === 'string' ? { id: v.id, token: v.token, key: v.key } : null;
+      const c = await this.store().getMeta(CANCEL_KEY);
+      if (Array.isArray(c)) this.toCancel = c.filter((x): x is { id: string; token: string } => typeof x?.id === 'string' && typeof x?.token === 'string').slice(-5);
     } catch {
       this.job = null;
     }
@@ -75,7 +81,15 @@ export class PushScheduler {
     this.timer = setTimeout(() => void this.sync(), DEBOUNCE_MS);
   }
 
-  /** Runs the pending change now (tests, and before the page goes away). */
+  /**
+   * Revision 4 (G1): what is waiting runs now, because the page is going away or the data is being
+   * deleted. Does nothing when nothing waits, so hiding the app before it has started is safe.
+   */
+  flush(): Promise<void> {
+    return this.timer || this.toCancel.length ? this.sync() : this.chain;
+  }
+
+  /** Runs the pending change now. */
   sync(): Promise<void> {
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
@@ -84,12 +98,24 @@ export class PushScheduler {
   }
 
   private async syncNow(): Promise<void> {
-    const key = this.wantedKey ?? null;
+    if (this.wantedKey === undefined) return; // the engine has not said yet what it wants
+    const key = this.wantedKey;
     const w = this.wanted;
     if (this.job && this.job.key !== key) {
-      const old = this.job;
+      this.toCancel.push({ id: this.job.id, token: this.job.token });
       this.job = null;
-      await this.api.cancel(old.id, old.token).catch(() => {}); // already sent or gone: fine
+    }
+    if (this.toCancel.length) {
+      // Written down and sent at the same time: the page may be closing, and if the request is lost,
+      // the next start finds the note and sends it again.
+      const noted = this.persist();
+      const left: typeof this.toCancel = [];
+      for (const c of this.toCancel) {
+        // An answer of any kind is final (already sent or gone is fine); only no connection is tried again.
+        await this.api.cancel(c.id, c.token).catch(() => void left.push(c));
+      }
+      await noted;
+      this.toCancel = left;
       await this.persist();
     }
     if (!key || !w || this.job) {
@@ -117,6 +143,7 @@ export class PushScheduler {
   private async persist(): Promise<void> {
     try {
       await this.store().putMeta(META_KEY, this.job);
+      await this.store().putMeta(CANCEL_KEY, this.toCancel.length ? this.toCancel : null);
     } catch {
       /* in-memory mode or storage full: the job lives in memory */
     }
@@ -178,7 +205,8 @@ export function browserPush(cfg: PushConfig): PushApi {
       return { id: j.id, token: j.token };
     },
     async cancel(id, token) {
-      await within(fetch(`${cfg.url}/api/reminders/${encodeURIComponent(id)}`, { method: 'DELETE', headers: { authorization: `Bearer ${token}` } }), 10000);
+      // keepalive: the request may finish after the page has gone (revision 4, G1).
+      await within(fetch(`${cfg.url}/api/reminders/${encodeURIComponent(id)}`, { method: 'DELETE', headers: { authorization: `Bearer ${token}` }, keepalive: true }), 10000);
     },
   };
 }

@@ -67,5 +67,5 @@ export function buildIcs(i: IcsInput): string {
   return lines.flatMap(fold).join('\r\n') + '\r\n';
 }
 
-/** parking-meter_HHMM.ics, local end time */
+/** parking-time_HHMM.ics, local end time */
 export const icsFileName = (meterEnd: number) => t('file.ics', { HHMM: fmtHHMM(meterEnd) });

@@ -9,6 +9,7 @@ import { RealSensors } from './sensors/real';
 import { declinationAt, wmmOutdated } from './data/wmmModel';
 import { WebAudioTones } from './state/alarm';
 import { browserPush, pushConfigFromEnv } from './state/push';
+import { isMainRoute } from './ui/routes';
 
 async function boot() {
   const params = new URLSearchParams(location.search);
@@ -33,10 +34,12 @@ async function boot() {
       storeBuild: STORE_BUILD,
       tones: new WebAudioTones(),
       push: push ? browserPush(push) : null,
+      onMain: isMainRoute(location.hash), // G10: opened on Settings or History, no sensor starts
     });
   }
 
   document.addEventListener('visibilitychange', () => rt.visibility(document.visibilityState === 'visible'));
+  window.addEventListener('pagehide', () => rt.flushPush()); // G1: closing the page without hiding it first
 
   createRoot(document.getElementById('root')!).render(
     <StrictMode>

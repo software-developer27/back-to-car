@@ -13,8 +13,8 @@
   --accent: #1e7fa6;
   --accent-soft: #d2e2e6;
   --accent-text: #1e7fa6;
-  --accent-hi: #2b92bb; /* revision 3: Park here gradient, top */
-  --accent-lo: #166383; /* revision 3: Park here gradient, edge; white text on it 6.4:1 */
+  --accent-hi: #2b92bb; /* revision 3: I parked here gradient, top */
+  --accent-lo: #166383; /* revision 3: I parked here gradient, edge; white text on it 6.4:1 */
   --on-accent: #ffffff;
   --warn: #9a5300;
   color-scheme: light;
@@ -117,7 +117,7 @@ body {
   }
 }
 
-/* Park here (revision 3, your test note 4): a raised round button with a halo and a parking sign.
+/* I parked here (revision 3, your test note 4): a raised round button with a halo and a parking sign.
    White text sits on the darker lower half (4.5:1 or more); the sign is a graphic (3:1 or more). */
 .park-btn {
   background: radial-gradient(circle at 50% 20%, var(--accent-hi) 0%, var(--accent) 30%, var(--accent-lo) 100%);

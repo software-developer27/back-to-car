@@ -41,7 +41,7 @@ export interface Store {
   putSpots(spots: Spot[]): Promise<void>;
   reset(): Promise<void>;
   rawDump(): Promise<unknown>;
-  /** Start again (R42): close our connection, delete the database and wait for the result. */
+  /** Delete all and start again (R42): close our connection, delete the database and wait for the result. */
   destroy(): Promise<DestroyResult>;
   /** Small app records in the meta store (revision 3: the closed-app alarm's job). */
   getMeta(key: string): Promise<unknown>;
@@ -106,10 +106,12 @@ export class IdbStore implements Store {
       spots.push(s);
     }
     const now = isoLocal(Date.now());
-    if (!meta) await db.put('meta', { schemaVersion: SCHEMA_VERSION, createdAt: now }, 'meta');
-    else if (typeof meta === 'object' && (meta as { schemaVersion?: number }).schemaVersion! > SCHEMA_VERSION) {
-      throw new RecoveryNeeded('data from a newer version', { spots: rawSpots, settings: rawSettings, meta });
-    }
+    const version = typeof meta === 'object' && meta !== null ? (meta as { schemaVersion?: unknown }).schemaVersion : undefined;
+    const known = typeof version === 'number' && Number.isInteger(version) && version >= 1;
+    if (known && version > SCHEMA_VERSION) throw new RecoveryNeeded('data from a newer version', { spots: rawSpots, settings: rawSettings, meta });
+    // Missing, or damaged (revision 4, G7): written again. Every spot was checked above, so nobody
+    // has to delete a good spot because of a damaged version note.
+    if (!known) await db.put('meta', { schemaVersion: SCHEMA_VERSION, createdAt: now }, 'meta');
     const settings = rawSettings ? normaliseSettings(rawSettings, now) : defaultSettings(now);
     return { spots, settings };
   }
@@ -157,10 +159,9 @@ export class IdbStore implements Store {
       // The database itself is broken: delete it.
       this.db?.close();
       this.db = null;
-      await new Promise<void>((res) => {
-        const r = indexedDB.deleteDatabase(DB_NAME);
-        r.onsuccess = r.onerror = r.onblocked = () => res();
-      });
+      // Revision 4 (G7): not deleted (an error, or another tab holds it) is a failure, not a success.
+      const r = await this.destroy();
+      if (r !== 'ok') throw new Error(`the database could not be deleted: ${r}`);
     }
     mirrorColours(null);
   }

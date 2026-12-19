@@ -130,7 +130,7 @@ test('R40 Reset: no spots, the active one too, and default settings (acceptance 
   h.done();
 });
 
-test('R41 persistent storage is asked in the Park tap and by Ask again', async () => {
+test('R41 persistent storage is asked in the Park tap and by Ask Chrome to keep my spots', async () => {
   const h = await make();
   h.rt.send('tapPark');
   await new Promise((r) => setTimeout(r, 0));
@@ -141,7 +141,7 @@ test('R41 persistent storage is asked in the Park tap and by Ask again', async (
   h.done();
 });
 
-test('R42 damaged data opens Recovery; Download raw copy works before any reset; Start again → empty data (acceptance 25)', async () => {
+test('R42 damaged data opens Recovery; Download a copy works before any reset; Delete all and start again → empty data (acceptance 25)', async () => {
   const store = new CountingStore();
   store.failLoad = { spots: [{ id: 7 }] };
   const h = await make([], null, store);
@@ -188,7 +188,7 @@ test('R42 A10: storage that cannot open at all → the app runs on in-memory sto
   assert.equal(h.rt.spots.length, 1, 'the spot lives in memory for this visit');
 });
 
-test('R42 A10: Start again while opening keeps failing → in-memory mode, not Recovery again', async () => {
+test('R42 A10: Delete all and start again while opening keeps failing → in-memory mode, not Recovery again', async () => {
   class Flaky extends CountingStore {
     loads = 0;
     async load(): Promise<never> {
@@ -204,7 +204,7 @@ test('R42 A10: Start again while opening keeps failing → in-memory mode, not R
   assert.equal(h.rt.memoryMode, true);
 });
 
-test('R42 A10: Start again waits for the delete; another tab blocking it shows recovery.blocked', async () => {
+test('R42 A10: Delete all and start again waits for the delete; another tab blocking it shows recovery.blocked', async () => {
   class Blocked extends CountingStore {
     async load(): Promise<never> {
       throw new RecoveryNeeded('bad record', {});

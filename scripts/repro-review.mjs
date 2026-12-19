@@ -38,7 +38,7 @@ const text = (p, s) => p.getByText(s, { exact: false }).first().isVisible().catc
   const { ctx, p } = await page();
   await p.goto(`${base}?mode=preview&preset=saved-meter&noslider#/`);
   await p.waitForTimeout(1200);
-  const pill = await p.getByRole('button', { name: /Parking meter/ }).count();
+  const pill = await p.getByRole('button', { name: /^Parking/ }).count();
   const chips = await p.getByRole('button', { name: '2 h', exact: true }).count();
   note(6, pill === 0 && chips === 0, `Car saved with a meter: meter pill ${pill}, chips ${chips}`);
   await ctx.close();
@@ -56,7 +56,7 @@ const text = (p, s) => p.getByText(s, { exact: false }).first().isVisible().catc
   await p.getByRole('button', { name: 'Replace', exact: true }).waitFor();
   await p.goBack();
   await p.waitForTimeout(300);
-  const importOpen = await text(p, 'This backup holds');
+  const importOpen = await text(p, 'Spots in this backup');
   const confirmOpen = await text(p, 'Replace deletes');
   note(7, !importOpen && !confirmOpen, `one Back with Import + confirm open → Import dialog open: ${importOpen}, confirm open: ${confirmOpen}`);
   await ctx.close();
@@ -74,7 +74,7 @@ const text = (p, s) => p.getByText(s, { exact: false }).first().isVisible().catc
   });
   await p.waitForTimeout(300);
   const r = await p.evaluate(() => {
-    const btn = [...document.querySelectorAll('button')].find((b) => b.textContent?.trim().startsWith('Park'));
+    const btn = [...document.querySelectorAll('button')].find((b) => b.textContent?.trim().includes('I parked here'));
     const banner = document.querySelector('[role=alert]');
     const line = [...document.querySelectorAll('p')].find((x) => x.textContent?.includes('Saves where'));
     const b = btn?.getBoundingClientRect();
@@ -92,7 +92,7 @@ const text = (p, s) => p.getByText(s, { exact: false }).first().isVisible().catc
 {
   const { ctx, p } = await page({ permissions: ['geolocation', 'accelerometer', 'gyroscope', 'magnetometer'], geolocation: { latitude: 46.0514, longitude: 14.506, accuracy: 6 } });
   await p.goto(`${base}#/`);
-  await p.getByRole('button', { name: 'Park here' }).click();
+  await p.getByRole('button', { name: 'I parked here' }).click();
   await p.waitForTimeout(500);
   await p.getByRole('button', { name: 'Done' }).click();
   await p.getByRole('button', { name: 'Guide me back' }).click();

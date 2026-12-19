@@ -15,7 +15,7 @@ const fixedRandom = (chars: string) => {
   return () => vals[i++ % vals.length];
 };
 
-test('5.9 calendar file, form B, matches the spec example byte for byte (442 bytes)', () => {
+test('5.9 calendar file, form B, matches the spec example byte for byte (440 bytes)', () => {
   const ics = buildIcs({ form: 'B', now: NOW, meterEnd: END, leadMin: 10, random: fixedRandom('7f3a9c') });
   const expected =
     [
@@ -28,19 +28,19 @@ test('5.9 calendar file, form B, matches the spec example byte for byte (442 byt
       'DTSTAMP:20261212T123000Z',
       'DTSTART:20261212T143000Z',
       'DTEND:20261212T144500Z',
-      'SUMMARY:Parking meter ends',
+      'SUMMARY:Parking time ends',
       'DESCRIPTION:Made by Back to Car. Delete this event if you leave early.',
       'BEGIN:VALARM',
       'ACTION:DISPLAY',
-      'DESCRIPTION:Parking meter ends in 10 min',
+      'DESCRIPTION:Parking time ends in 10 min',
       'TRIGGER:-PT10M',
       'END:VALARM',
       'END:VEVENT',
       'END:VCALENDAR',
     ].join('\r\n') + '\r\n';
   assert.equal(ics, expected);
-  assert.equal(Buffer.byteLength(ics), 442);
-  assert.equal(icsFileName(END), 'parking-meter_1530.ics');
+  assert.equal(Buffer.byteLength(ics), 440);
+  assert.equal(icsFileName(END), 'parking-time_1530.ics');
 });
 
 test('acceptance 23: both forms pass the calendar-file checks', () => {
@@ -57,7 +57,7 @@ test('acceptance 23: both forms pass the calendar-file checks', () => {
         assert.match(ics, new RegExp(`TRIGGER;RELATED=END:-PT${lead}M`));
         assert.match(ics, /DTSTART:20261212T123000Z\r\nDTEND:20261212T143000Z/);
       } else assert.match(ics, new RegExp(`\r\nTRIGGER:-PT${lead}M`));
-      if (lead === 0) assert.match(ics, /DESCRIPTION:Parking meter ends now/);
+      if (lead === 0) assert.match(ics, /DESCRIPTION:Parking time ends now/);
     }
   }
 });
@@ -87,7 +87,7 @@ test('R33 countdown in whole minutes, rounded up', () => {
   assert.equal(meterPill(null, NOW).key, 'meter.pill.none');
 });
 
-test('R34 Remind me needs 3 min left; lead = min(setting, minutes left − 2); R36 default 10', () => {
+test('R34 Add to calendar needs 3 min left; lead = min(setting, minutes left − 2); R36 default 10', () => {
   assert.equal(defaultSettings('x').reminderLeadMin, 10);
   assert.equal(remindState(NOW + 180000, NOW, false), 'button');
   assert.equal(remindState(NOW + 179000, NOW, false), 'tooLate');

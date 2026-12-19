@@ -11,6 +11,7 @@ import { RecoveryScreen } from './screens/Recovery';
 import { Toast } from './components/Toast';
 import { AlarmDialog } from './components/Meter';
 import { HistoryDepth } from './overlays';
+import { isMainRoute } from './routes';
 
 // Developer Inspector: not in a store build (R43).
 const Inspector = STORE_BUILD ? null : lazy(() => import('./inspector/Inspector'));
@@ -35,7 +36,7 @@ function Titles() {
 function RouteSync() {
   const rt = useRt();
   const { pathname } = useLocation();
-  const onMain = !/^\/(history|settings|tips|about|inspect)(\/|$)/.test(pathname);
+  const onMain = isMainRoute(pathname);
   useEffect(() => {
     rt.setOnMain(onMain);
   }, [rt, onMain]);

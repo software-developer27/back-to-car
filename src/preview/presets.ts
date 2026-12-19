@@ -113,7 +113,7 @@ export const PRESETS: Record<string, Preset> = {
       c.fix(0, 0, 14);
     },
   },
-  // Revision 3: the meter alarm dialog and the "soon" notice, and Save here kept after × (finding 4).
+  // Revision 3: the meter alarm dialog and the "soon" notice, and Save this exit kept after × (finding 4).
   'find-alarm': { spots: [spot({ meterEnd: mins(0.2) })], sim: { you: { x: -150, y: -185, acc: 8 }, touched: true }, script: (c) => c.step(15000) },
   'find-meter-soon': { spots: [spot({ meterEnd: mins(10.1) })], sim: { you: { x: -150, y: -185, acc: 8 }, touched: true }, script: (c) => c.step(10000) },
   'find-save-here-hidden': {

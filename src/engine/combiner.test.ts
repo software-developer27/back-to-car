@@ -117,7 +117,7 @@ test('R10 rev 3 finding 1: cleanFix drops fixes without a position and lifts ±m
   const { cleanFix } = await import('./combiner');
   const base = { lat: 46, lon: 14, acc: 5, ts: 1, speed: 0, heading: null };
   assert.equal(cleanFix({ ...base, acc: 0 })!.acc, 1);
-  assert.equal(cleanFix({ ...base, acc: -3 })!.acc, 1);
+  assert.equal(cleanFix({ ...base, acc: -3 }), null); // revision 4, G8: was 1 m, as if it were a very good one
   assert.equal(cleanFix({ ...base, acc: NaN }), null);
   assert.equal(cleanFix({ ...base, lat: NaN }), null);
   assert.equal(cleanFix({ ...base, lon: 200 }), null);

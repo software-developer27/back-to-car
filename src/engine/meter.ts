@@ -11,6 +11,20 @@ export function endFromMinutes(now: number, minutes: number): number {
 export type OtherInput = { kind: 'minutes'; value: string } | { kind: 'end'; value: string };
 export type OtherResult = { end: number } | { error: 'meter.other.errMinutes' | 'meter.other.errEnd' };
 
+/**
+ * The first whole minute at which the local clock is past a skipped time (`target`, in minutes since
+ * midnight). `c` is the same day, at most an hour or so after the gap.
+ */
+function afterGap(c: number, target: number): number {
+  const past = (ms: number) => {
+    const d = new Date(ms);
+    return d.getHours() * 60 + d.getMinutes() >= target;
+  };
+  let t = c;
+  while (past(t - 60000) && c - t < 3 * 3600000) t -= 60000;
+  return t;
+}
+
 /** R32: Other accepts 1 to 1440 minutes, or an end time HH:MM (earlier than now means tomorrow). */
 export function parseOther(input: OtherInput, now: number): OtherResult {
   if (input.kind === 'minutes') {
@@ -26,27 +40,25 @@ export function parseOther(input: OtherInput, now: number): OtherResult {
   const min = Number(m[2]);
   if (h > 23 || min > 59) return { error: 'meter.other.errEnd' };
   // Revision 3, finding 9: the next moment the local clock shows h:min. On the 25-hour day a time
-  // can come twice (the second one may be the next); on the 23-hour day it may not come at all,
-  // and then the clock time just after the gap is used (the screen shows the end it set).
+  // can come twice (the second one may be the next). On the 23-hour day it may not come at all;
+  // then the moment just after the gap counts (revision 4, G2: 03:00, not 03:30), as long as that
+  // moment is still ahead. The screen shows the end it set.
   const shows = (ms: number) => {
     const d = new Date(ms);
     return d.getHours() === h && d.getMinutes() === min;
   };
-  // Day by day: today's occurrence if it is still ahead (the earlier one on the 25-hour day),
-  // else tomorrow's. A time in today's skipped hour gives the moment just after the gap.
   let end: number | null = null;
   for (const day of [0, 1]) {
     const d = new Date(now);
     d.setDate(d.getDate() + day); // keeps the clock time across a daylight-saving change
     d.setHours(h, min, 0, 0);
     const c = d.getTime();
-    const found = [c - 3600000, c, c + 3600000].filter((x) => x > now && shows(x));
-    if (found.length) {
-      end = Math.min(...found);
-      break;
-    }
-    if (c > now && ![c - 3600000, c, c + 3600000].some(shows)) {
-      end = c; // the clock never shows h:min that day
+    const around = [c - 3600000, c, c + 3600000].filter(shows);
+    // Skipped that day: the moment the clock jumps past h:min.
+    const times = around.length ? around : [afterGap(c, h * 60 + min)];
+    const ahead = times.filter((x) => x > now);
+    if (ahead.length) {
+      end = Math.min(...ahead);
       break;
     }
   }
@@ -76,7 +88,7 @@ export function meterPill(end: number | null, now: number): PillView {
 /** Whole minutes left, rounded up (for announcements). */
 export const minutesLeft = (end: number, now: number) => Math.ceil((end - now) / 60000);
 
-/** R34: Remind me shows while at least 3 min remain. */
+/** R34: Add to calendar shows while at least 3 min remain. */
 export const canRemind = (end: number, now: number) => end - now >= 180000;
 
 /** R34: lead = min(lead setting, whole minutes remaining − 2). */

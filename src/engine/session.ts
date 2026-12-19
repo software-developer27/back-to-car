@@ -490,7 +490,7 @@ export class SessionEngine {
 
   private onTapPark(): void {
     if (this.mode !== 'park') return;
-    this.undo = null; // R31: tapping Park here ends the Undo window
+    this.undo = null; // R31: tapping I parked here ends the Undo window
     this.parkMessage = null;
     if (!this.env.hasGeolocation) {
       this.parkBanner = 'noGeolocation';
@@ -564,7 +564,7 @@ export class SessionEngine {
       this.firstFixSeen = true;
       // R21: computed again at a first fix more than 20 km from the car.
       if (distance(f, spot) > 20000) this.declinationDeg = this.deps.declination(f.lat, f.lon, this.now);
-      this.announce(t('a11y.say.find', { distSpoken: fmtDistSpoken(distance(f, spot)) }));
+      this.announce(t(spot.savedAtExit ? 'a11y.say.findExit' : 'a11y.say.find', { distSpoken: fmtDistSpoken(distance(f, spot)) }));
     }
     this.walking.addFix(f);
     // R27: a move beyond max(10 m, 2 × ±m) counts as activity.
@@ -585,7 +585,7 @@ export class SessionEngine {
     // R25
     const d = distance(f, spot);
     const c = combinedAcc(spot.accuracyM, f.acc);
-    if (this.close.update(d, c)) this.announce(t('a11y.say.close', { n: closeN(d, c) }));
+    if (this.close.update(d, c)) this.announce(t(spot.savedAtExit ? 'a11y.say.closeExit' : 'a11y.say.close', { n: closeN(d, c) }));
     if (src === 'walking') this.evalBuzz();
     this.markWalking();
   }
@@ -598,7 +598,7 @@ export class SessionEngine {
   /**
    * Revision 3, finding 5: while Saving, the stored spot already carries the rough mark the
    * estimate would get (weak or old; "moved" is only known at the end), so a spot left behind by a
-   * killed app still offers Save here. The final result overwrites it (R11).
+   * killed app still offers Save this exit. The final result overwrites it (R11).
    */
   private provisionalRough(e: Estimate): Pick<Spot, 'poor' | 'poorReason'> {
     const poor = e.acc > 30 || e.old;
@@ -873,7 +873,8 @@ export class SessionEngine {
     if (rem > leadMs) this.meterSoonArmed.add(end);
     if (rem > 0 && rem < 10 * 60000 && !this.meterLow.has(end)) {
       this.meterLow.add(end);
-      this.announce(t('a11y.say.meterLow', { min: minutesLeft(end, this.now) }));
+      const min = minutesLeft(end, this.now);
+      this.announce(t(min === 1 ? 'a11y.say.meterLow1' : 'a11y.say.meterLow', { min }));
     }
     if (rem > 0 && rem <= leadMs && this.meterSoonArmed.has(end) && !this.meterSoon.has(end)) {
       this.meterSoon.add(end);
@@ -953,7 +954,10 @@ export class SessionEngine {
 
   // ───────────────────────── Meter ─────────────────────────
 
-  private onSetMeter(end: number | null): void {
+  private onSetMeter(chosen: number | null): void {
+    // Revision 4 (G5): whole seconds from the start, as the spot stores them; else the same end
+    // counts as two different ones, before and after the first position.
+    const end = chosen === null ? null : Math.floor(chosen / 1000) * 1000;
     if (this.saving && !this.saving.isExit && !this.spot) {
       this.saving.pendingMeterEnd = end;
       return;
@@ -962,11 +966,11 @@ export class SessionEngine {
     if (!spot || !(this.mode === 'saving' || this.mode === 'saved' || this.mode === 'find')) return;
     const newIso = end === null ? null : isoLocal(end);
     if (newIso === spot.meterEnd) return;
-    // The old calendar event stays until a new Remind me, so a second change (say 2 h, then No meter) keeps telling the person.
+    // The old calendar event stays until a new Add to calendar, so a second change (say 2 h, then No time limit) keeps telling the person.
     const carried = this.meterNote?.msg.key === 'meter.remind.changed' ? this.meterNote.msg : null;
     this.meterNote = carried ? { msg: carried, forEnd: parseIso(newIso) } : null;
     if (spot.reminderMade && spot.reminderFor) {
-      // R35, also after No meter
+      // R35, also after No time limit
       const old = parseIso(spot.reminderFor)!;
       // forEnd is the stored end (whole seconds), so the note matches meterEnd() even when the chip's end had milliseconds.
       this.meterNote = { msg: { key: 'meter.remind.changed', vars: { time: fmtTime(old) } }, forEnd: parseIso(newIso) };
@@ -1005,8 +1009,11 @@ export class SessionEngine {
   meterView(): { end: number | null; ended: boolean; pill: PillView; remind: RemindState; note: Msg | null } {
     const end = this.meterEnd();
     const made = !!this.spot?.reminderMade;
-    const note = this.meterNote && this.meterNote.forEnd === end ? this.meterNote.msg : null;
-    return { end, ended: end !== null && end <= this.now, pill: meterPill(end, this.now), remind: remindState(end, this.now, made), note };
+    const remind = remindState(end, this.now, made);
+    let note = this.meterNote && this.meterNote.forEnd === end ? this.meterNote.msg : null;
+    // The note names the button Add to calendar only while that button shows (not after No time limit).
+    if (note?.key === 'meter.remind.changed' && remind !== 'button') note = { ...note, key: 'meter.remind.old' };
+    return { end, ended: end !== null && end <= this.now, pill: meterPill(end, this.now), remind, note };
   }
 
   savingView() {
@@ -1016,7 +1023,12 @@ export class SessionEngine {
     const ringFrac = best === null ? null : Math.min(1, 0.25 * Math.sqrt(best / 10));
     let status: Msg = { key: 'saving.waiting' };
     // Revision 3: saving runs at least 10 s, so a good ±m says "hold still" until it stops by itself.
-    if (best !== null) status = { key: best <= 10 ? 'saving.holding' : 'saving.improving', vars: { m: fmtAcc(best) } };
+    // At the exit nothing is stored before the end (R13), so that status does not say "Saved".
+    if (best !== null) {
+      const good = best <= 10;
+      const key = s.isExit ? (good ? 'saving.holdingExit' : 'saving.improvingExit') : good ? 'saving.holding' : 'saving.improving';
+      status = { key, vars: { m: fmtAcc(best) } };
+    }
     return {
       isExit: s.isExit,
       status,
@@ -1035,6 +1047,8 @@ export class SessionEngine {
       title: { key: 'saved.title' as const, vars: { time: fmtTime(parseIso(spot.savedAt)!), m: fmtAcc(spot.accuracyM) } },
       outcome: this.savedOutcome,
       saveHere: this.saveHereOpen(),
+      // In in-memory mode the spot is lost when the app closes, so the line must not say "close the app".
+      closeHint: (this.noStorage ? 'saved.keepOpen' : 'saved.closeHint') as StringKey,
     };
   }
 
@@ -1070,12 +1084,15 @@ export class SessionEngine {
     const angle = this.arrowAngle();
     const brg = fix ? bearing(fix, spot) : null;
     const dir = brg !== null ? t(`dir.${compassWord(brg)}` as StringKey) : '';
+    // Saved at the exit (R13): the arrow leads to that exit, so the texts say so.
+    const exit = spot.savedAtExit;
+    const place = t(exit ? 'place.exit' : 'place.car');
     let sentence: WalkSentence | null = null;
     if (sub === 'arrow' && src === 'walking' && angle !== null && th) sentence = this.sentence.update(angle, th.th, this.now);
     const walkMin = d !== null ? walkingMinutes(d) : null;
     const geo = this.closeGeometry();
     return {
-      // Revision 3, finding 4: Save here stays reachable while it is offered, also when the rough
+      // Revision 3, finding 4: Save this exit stays reachable while it is offered, also when the rough
       // banner was hidden with × or another banner takes its place.
       saveHere: this.saveHereOpen() && banner?.action !== 'saveHere',
       sub,
@@ -1091,19 +1108,30 @@ export class SessionEngine {
             : ({ key: 'find.meta', vars: { dur: fmtDur(walkMin), m: fmtAcc(c) } } as Msg),
       wedge: sub === 'arrow' && th ? wedgeHalf(th.th) : null,
       sentence,
-      standing: sub === 'standing' ? ({ key: 'find.standing', vars: { dir } } as Msg) : null,
+      place,
+      standing: sub === 'standing' ? ({ key: 'find.standing', vars: { dir, place } } as Msg) : null,
       grey: sub === 'standing' || sub === 'noHeading',
       hasAngle: angle !== null,
       banner,
       buzzHint: !this.touched && this.settings.vibration && this.env.canVibrate,
       screenPaused: this.screenPaused,
-      close: geo && d !== null && c !== null ? { radiusM: geo.radiusM, n: closeN(d, c), c, northUp: geo.northUp } : null,
+      close:
+        geo && d !== null && c !== null
+          ? {
+              radiusM: geo.radiusM,
+              n: closeN(d, c),
+              c,
+              northUp: geo.northUp,
+              text: (exit ? 'close.textExit' : 'close.text') as StringKey,
+              label: (exit ? 'a11y.closeViewExit' : 'a11y.closeView') as StringKey,
+            }
+          : null,
       a11y:
         d === null
           ? ''
           : sub === 'arrow' && angle !== null
-            ? t('a11y.arrow', { rel: t(`a11y.rel.${relWord(angle)}` as StringKey), distSpoken: fmtDistSpoken(d) })
-            : t('a11y.arrowStanding', { dir, distSpoken: fmtDistSpoken(d) }),
+            ? t(exit ? 'a11y.arrowExit' : 'a11y.arrow', { rel: t(`a11y.rel.${relWord(angle)}` as StringKey), distSpoken: fmtDistSpoken(d) })
+            : t('a11y.arrowStanding', { dir, place, distSpoken: fmtDistSpoken(d) }),
     };
   }
 

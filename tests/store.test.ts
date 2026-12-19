@@ -93,7 +93,7 @@ test('R42 A10: IndexedDB that cannot be opened throws StorageUnavailable (in-mem
   }
 });
 
-test('R42 A10: Start again closes our connection, deletes and waits; another tab blocking it → "blocked"', async () => {
+test('R42 A10: Delete all and start again closes our connection, deletes and waits; another tab blocking it → "blocked"', async () => {
   await fresh();
   const s = new IdbStore();
   await s.putSpot(makeSpot());

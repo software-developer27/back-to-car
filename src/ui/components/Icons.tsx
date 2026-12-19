@@ -34,7 +34,7 @@ export const ClockIcon = () => (
     <path d="M12 7.5V12l3 2" />
   </svg>
 );
-/** Revision 3: the parking sign on the Park here button (own drawing). */
+/** Revision 3: the parking sign on the I parked here button (own drawing). */
 export const ParkSign = () => (
   <svg viewBox="0 0 64 64" aria-hidden="true" className="h-full w-full">
     <rect x="4" y="4" width="56" height="56" rx="14" fill="var(--on-accent)" />

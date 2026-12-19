@@ -91,10 +91,15 @@ export function useOverlay<T extends HTMLElement = HTMLDivElement>(open: boolean
   const ref = useRef<T>(null);
   const cb = useRef(onClose);
   cb.current = onClose;
+  // What had the focus before opening. Read while rendering: an autoFocus field takes the focus before
+  // the effect below runs, and then the focus could not go back (revision 4, G9).
+  const before = useRef<Element | null>(null);
+  if (!open) before.current = null;
+  else before.current ??= document.activeElement;
   useEffect(() => {
     if (!open) return;
     install();
-    const entry: Entry = { close: () => cb.current(), el: () => ref.current, restore: document.activeElement, popped: false, released: false };
+    const entry: Entry = { close: () => cb.current(), el: () => ref.current, restore: before.current, popped: false, released: false };
     stack.push(entry);
     depth += 1;
     history.pushState({ overlay: true, btcDepth: depth }, '', location.href);

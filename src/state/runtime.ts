@@ -40,6 +40,8 @@ export interface RuntimeDeps {
   tones?: ToneMaker;
   /** Closed-app alarm through the optional push server (revision 3); absent when not configured. */
   push?: PushApi | null;
+  /** Revision 4 (G10): false when the app opens on another page than the main one, so no sensor starts there. */
+  onMain?: boolean;
 }
 
 export class AppRuntime {
@@ -58,7 +60,7 @@ export class AppRuntime {
   announcement = '';
   persisted: boolean | null = null;
   recoveryRaw: unknown = null;
-  /** Start again was blocked by another tab (R42). */
+  /** Delete all and start again was blocked by another tab (R42). */
   recoveryBlocked = false;
   /** IndexedDB could not be opened: spots live in memory for this visit (R42). */
   memoryMode = false;
@@ -84,6 +86,7 @@ export class AppRuntime {
     deps: RuntimeDeps,
   ) {
     this.engine = new SessionEngine({ declination: deps.declination, random: deps.random ?? Math.random, wmmOutdated: deps.wmmOutdated });
+    this.engine.onMain = deps.onMain ?? true;
     this.download = deps.download ?? downloadFile;
     this.storeBuild = !!deps.storeBuild;
     this.alarmLoop = new AlarmLoop(deps.tones ?? null);
@@ -126,7 +129,7 @@ export class AppRuntime {
         this.notify();
         return;
       }
-      // R42: storage cannot open at all, or still fails after Start again: in-memory mode, never a loop.
+      // R42: storage cannot open at all, or still fails after Delete all and start again: in-memory mode, never a loop.
       this.useMemory([], defaultSettings(isoLocal(this.clock.now())));
     }
     if (!this.listening) {
@@ -408,6 +411,11 @@ export class AppRuntime {
   }
   visibility(visible: boolean): void {
     this.dispatch({ type: 'visibility', now: this.clock.now(), visible });
+    this.flushPush(); // before a hidden page is frozen; on return, cancels that had no connection (G1)
+  }
+  /** Revision 4 (G1): send waiting alarm changes to the server now. */
+  flushPush(): void {
+    void this.push?.flush();
   }
   hideBanner(id: BannerId): void {
     this.dispatch({ type: 'hideBanner', now: this.clock.now(), id });
@@ -484,6 +492,7 @@ export class AppRuntime {
       return;
     }
     await this.reloadEngine(spots, b.settings);
+    this.flushPush();
     this.showToast({ key: 'import.doneReplace', vars: { n: spots.length } }, 5000);
   }
 
@@ -512,14 +521,17 @@ export class AppRuntime {
     this.clearUndo();
     this.dispatch({ type: 'init', now: this.clock.now(), spot: null, env: { ...(await this.sensors.env()), noStorage: this.memoryMode }, settings: this.engineSettings(this.settings) });
     await this.writeChain; // no earlier write may land after the reset
+    // G1: cancel the alarm on the server before its id is deleted here; a slow connection does not hold up the reset.
+    if (this.push) await Promise.race([this.push.flush(), new Promise((r) => setTimeout(r, 2000))]);
     const s = defaultSettings(isoLocal(this.clock.now()));
     try {
       await this.store.reset();
       await this.store.putSettings(s);
     } catch {
       // Finding 3: the screen follows what is stored, not what the failed Reset hoped for.
-      await this.resync();
+      // The message comes first (G7): storage blocked by another tab may not answer until that tab closes.
       this.showToast({ key: 'error.generic' });
+      await this.resync();
       return;
     }
     await this.reloadEngine([], s);
@@ -565,7 +577,7 @@ export class AppRuntime {
   downloadRaw(): void {
     this.download(rawFileName(this.clock.now()), 'application/json', JSON.stringify(this.recoveryRaw, null, 2));
   }
-  /** Start again: close our connection, delete the database and wait. Blocked by another tab → recovery.blocked. */
+  /** Delete all and start again: close our connection, delete the database and wait. Blocked by another tab → recovery.blocked. */
   async recoveryReset(): Promise<void> {
     const r = await this.store.destroy();
     if (r === 'blocked') {

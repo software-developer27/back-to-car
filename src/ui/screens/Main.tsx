@@ -17,6 +17,7 @@ export function MainScreen() {
   const rt = useRt();
   const [menu, setMenu] = useState(false);
   const [meter, setMeter] = useState(false);
+  const panelRef = useHeightVar('--btc-panel');
   const mode = rt.engine.mode;
   const openMenu = () => setMenu(true);
   return (
@@ -27,7 +28,7 @@ export function MainScreen() {
         {mode === 'saved' && <SavedView onMenu={openMenu} onMeter={() => setMeter(true)} />}
         {mode === 'find' && <FindView onMenu={openMenu} onMeter={() => setMeter(true)} />}
       </div>
-      {!STORE_BUILD && rt.settings.testing.panel && <TestPanel />}
+      {!STORE_BUILD && rt.settings.testing.panel && <TestPanel ref={panelRef} />}
       <MenuSheet open={menu} onClose={() => setMenu(false)} />
       <MeterSheet open={meter} onClose={() => setMeter(false)} />
     </div>
@@ -36,20 +37,21 @@ export function MainScreen() {
 
 /**
  * Revision 3, finding 7: toasts sit just above the main buttons, however tall they are (Saving has
- * two, and text can be 200 %). The footer's height goes into --btc-footer for the Toast.
+ * two, and text can be 200 %). An element's height goes into a CSS variable for the Toast: the
+ * footer's into --btc-footer and (revision 4, G6) the test panel's below it into --btc-panel.
  */
-function useFooterHeight() {
+function useHeightVar(name: '--btc-footer' | '--btc-panel') {
   const ro = useRef<ResizeObserver | null>(null);
   useEffect(
     () => () => {
       ro.current?.disconnect();
-      document.documentElement.style.setProperty('--btc-footer', '0px');
+      document.documentElement.style.setProperty(name, '0px');
     },
-    [],
+    [name],
   );
   return useCallback((el: HTMLElement | null) => {
     ro.current?.disconnect();
-    const set = (h: number) => document.documentElement.style.setProperty('--btc-footer', `${Math.ceil(h)}px`);
+    const set = (h: number) => document.documentElement.style.setProperty(name, `${Math.ceil(h)}px`);
     if (!el) {
       set(0);
       return;
@@ -58,7 +60,7 @@ function useFooterHeight() {
     if (typeof ResizeObserver === 'undefined') return;
     ro.current = new ResizeObserver(() => set(el.getBoundingClientRect().height));
     ro.current.observe(el);
-  }, []);
+  }, [name]);
 }
 
 function TopBar({ onMenu, children }: { onMenu?: () => void; children?: ReactNode }) {
@@ -135,7 +137,7 @@ function ParkView({ onMenu }: { onMenu: () => void }) {
             type="button"
             onClick={() => rt.send('tapPark')}
             aria-describedby="park-line"
-            className="park-btn relative flex aspect-square w-[min(66vw,300px)] flex-col items-center justify-center gap-3 rounded-full px-6 text-center text-on-accent touch-manipulation"
+            className="park-btn relative flex aspect-square w-[min(66vw,300px)] flex-col items-center justify-center gap-3 rounded-full px-2 text-center text-on-accent touch-manipulation"
           >
             <span className="w-[30%] max-w-[88px]">
               <ParkSign />
@@ -157,7 +159,7 @@ function ParkView({ onMenu }: { onMenu: () => void }) {
 
 function SavingView() {
   const rt = useRt();
-  const footerRef = useFooterHeight();
+  const footerRef = useHeightVar('--btc-footer');
   const v = rt.engine.savingView();
   if (!v) return null;
   const end = rt.engine.meterEnd();
@@ -205,7 +207,7 @@ const INFO_OUTCOMES: StringKey[] = ['saved.exitUpdated'];
 
 function SavedView({ onMenu, onMeter }: { onMenu: () => void; onMeter: () => void }) {
   const rt = useRt();
-  const footerRef = useFooterHeight();
+  const footerRef = useHeightVar('--btc-footer');
   const v = rt.engine.savedView();
   if (!v) return null;
   const meterSet = rt.engine.meterEnd() !== null;
@@ -223,7 +225,7 @@ function SavedView({ onMenu, onMeter }: { onMenu: () => void; onMeter: () => voi
           </Button>
         )}
         <MeterBlock />
-        <p className="text-muted">{t('saved.closeHint')}</p>
+        <p className="text-muted">{t(v.closeHint)}</p>
       </main>
       <footer ref={footerRef} className="safe-b shrink-0 px-5 pt-2">
         <Button big className="w-full" onClick={() => rt.send('guide')}>
@@ -238,7 +240,7 @@ function SavedView({ onMenu, onMeter }: { onMenu: () => void; onMeter: () => voi
 
 function FindView({ onMenu, onMeter }: { onMenu: () => void; onMeter: () => void }) {
   const rt = useRt();
-  const footerRef = useFooterHeight();
+  const footerRef = useHeightVar('--btc-footer');
   const v = rt.engine.findView();
   if (!v) return null;
   const b = v.banner;
@@ -269,9 +271,9 @@ function FindView({ onMenu, onMeter }: { onMenu: () => void; onMeter: () => void
           ) : v.close ? (
             <>
               <div className="aspect-square w-[min(80vw,340px)] shrink-0">
-                <CloseView radiusM={v.close.radiusM} grey={v.grey} northUp={v.close.northUp} label={t('a11y.closeView', { n: v.close.n })} />
+                <CloseView radiusM={v.close.radiusM} grey={v.grey} northUp={v.close.northUp} label={t(v.close.label, { n: v.close.n })} />
               </div>
-              <p className="text-center text-[24px] font-semibold leading-snug">{t('close.text', { n: v.close.n })}</p>
+              <p className="text-center text-[24px] font-semibold leading-snug">{t(v.close.text, { n: v.close.n })}</p>
               <p className="text-center text-muted">{t('close.still')}</p>
             </>
           ) : (
@@ -281,7 +283,7 @@ function FindView({ onMenu, onMeter }: { onMenu: () => void; onMeter: () => void
               </div>
               {(v.sentence || v.standing) && (
                 <p className="min-h-[2.6em] text-center text-[20px] leading-snug">
-                  {v.sentence ? t(`find.walk.${v.sentence}` as StringKey) : t(v.standing!.key, v.standing!.vars)}
+                  {v.sentence ? t(`find.walk.${v.sentence}` as StringKey, { place: v.place }) : t(v.standing!.key, v.standing!.vars)}
                 </p>
               )}
               <p className="tnum text-[clamp(48px,18vw,72px)] font-bold leading-[1.2]" aria-hidden="true">
@@ -298,7 +300,7 @@ function FindView({ onMenu, onMeter }: { onMenu: () => void; onMeter: () => void
         )}
       </main>
       <footer ref={footerRef} className="safe-b flex shrink-0 flex-col gap-2 px-5 pt-2">
-        {/* Revision 3, finding 4: Save here stays while it is offered, also after the banner's × */}
+        {/* Revision 3, finding 4: Save this exit stays while it is offered, also after the banner's × */}
         {v.saveHere && (
           <Button variant="secondary" onClick={() => rt.send('saveHere')}>
             {t('saveHere.button')}

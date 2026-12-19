@@ -1,8 +1,10 @@
-Project: back-to-car | Step: 04, revised in step 07 | Date: 2026-12-17 | Model: Claude Opus 5.5
+Project: back-to-car | Step: 04, revised in step 07 (rev 4) | Date: 2026-12-19 | Model: Claude Opus 5.5
 
 # Protocol spec: Back to Car
 
 The build contract for version 1. CONTENT.md (same folder) holds every text the app shows; this file names those texts by key, for example `find.found`.
+
+**Revision 4 (2026-12-19), second review and language review.** From REVIEW_AND_FIX_INSTRUCTIONS.md (findings G1–G10) and LANGUAGE_REVIEW_back-to-car.md (55 findings). Changed passages are marked `[rev 4]`; section 13 lists the changes, FIX_REPORT_rev4.md the reasons. No new rule. The buttons have new names; where this file names a button, it uses the words on screen, and the words park, meter, rough, fix, wedge, buzz, lead and Close view are internal names that never show on screen (`WORDING.md`).
 
 **Revision 3 (2026-12-17), step 07 fix round.** From your own test notes (MY_PERSONAL_REMARKS: a better lock, a meter alarm that works with the app closed, a backend allowed if it stores no personal data, a nicer Park here button) and the Sonnet review's findings 1–11. Every changed passage is marked `[rev 3]`; section 12 lists the changes, FIX_REPORT.md the reasons. One new rule: **R46** (closed-app alarm through an optional push server).
 
@@ -50,25 +52,25 @@ HashRouter. One main route whose content follows the state (section 3), three pa
 
 | Route (state) | Purpose | Main action | What is shown | What is saved |
 |---|---|---|---|---|
-| `#/` Park | Save the spot | **Park here** | Big round Park here button, one line, menu | Nothing until the first fix |
+| `#/` Park | Save the spot | **I parked here** | Big round button "I parked here", one line, menu | Nothing until the first fix |
 | `#/` Saving | Get a good fix | **Done** | Ring tightening toward a dashed 10 m circle, status line, meter chips, Done, Cancel | The spot at the first fix, then each better estimate (R7); meter end |
-| `#/` Car saved | Confirm, set the meter, put the phone away | **Guide me back** | "Car saved 14:32 · ±6 m", outcome banner if rough, Save here (R13), meter chips, or the meter pill and countdown with Remind me `[rev 2]` | Meter end; reminder made |
+| `#/` Car saved | Confirm, set the meter, put the phone away | **Guide me back** | "Car saved 14:32 · ±6 m", outcome banner if rough, "Save this exit" (R13), meter chips, or the meter pill and countdown with "Add to calendar" `[rev 2]` | Meter end; reminder made |
 | `#/` Find | Guide back | **Found it** | Menu, meter pill, one banner, arrow with wedge, walking sentence (walking mode), distance, "about 3 min · ±8 m", buzz hint, Found it | Nothing; sensor values are not stored |
 | `#/` Close view | The last metres | **Found it** | To-scale view (you, the car's circle), "within about N m", stand-still line, Found it | Nothing |
 | `#/` Exit saving | Save again at the street exit | **Done** | As Saving, titled "Saving at the exit", without meter chips | The active spot's position fields (R13) |
 | `#/history` | Past spots | Open an entry | Current spot first, then found and replaced spots, newest first | — |
 | `#/history/:id` | One spot | Delete | Every field, position | Deletes the entry (Undo 10 s) |
-| `#/settings` | Settings and data | Change a setting | Guidance, Meter, Colours, Your data, Help, Testing (not in a store build) | Settings; imports; reset |
+| `#/settings` | Settings and data | Change a setting | Finding your car, Parking time, Colours, Your data, Help, Testing (not in a store build) | Settings; imports; reset |
 | `#/tips` | Short help | Read | 11 tips | — |
 | `#/about` | Version, privacy, credits | — | CONTENT section 6 | — |
 | `#/inspect` | Developer: every string and preview state | — | Strings by key, preset links | — (not in a store build) |
-| (any route) Recovery | Saved data opens but fails the check (R42) `[rev 2]` | Download raw copy | CONTENT section 9 | Raw copy file; then reset |
+| (any route) Recovery | Saved data opens but fails the check (R42) `[rev 2]` | "Download a copy" | CONTENT section 9 | Raw copy file; then reset |
 
 - **Overlays on the main route:** menu sheet, meter sheet, Other-time dialog, confirm dialogs (drawn by the app, never browser dialogs), Undo toast, test panel (Testing only).
 - **Android Back** closes an open overlay first, then goes back one route. On `#/` it leaves the app; if Saving was running, R8(e) keeps the best fix.
 - **Back and overlays** `[rev 2]`:
   - Only the topmost overlay reacts to Back. Closing an inner dialog returns to the one beneath and never closes it.
-  - Overlays take focus when they open, keep Tab inside, close on Escape, and give focus back when they close.
+  - Overlays take focus when they open, keep Tab inside, close on Escape, and give focus back when they close. `[rev 4]` An overlay opened from another one is drawn outside it, so the lower one can be inert (G9).
   - In-app Back buttons go back in history instead of pushing a route. When there is no in-app history, they replace the current entry with the parent route.
   - Menu links replace the menu's own history entry, with no timer.
   - As a result, Android Back on `#/` leaves the app after any sequence of pages.
@@ -82,12 +84,12 @@ HashRouter. One main route whose content follows the state (section 3), three pa
 
 | State | Entered when | Sensors running | Leaves to |
 |---|---|---|---|
-| Park | No active spot: cold start, after Found it, after Cancel, after "no position" | None | Saving (Park here) |
-| Saving | Park here | GPS | Car saved (R8 auto-stop or Done); Park (Cancel, or no fix within 30 s, R12) |
-| Car saved | Saving or Exit saving ended with a spot | None | Find (R16); Exit saving (Save here) |
-| Find | Active spot and R1 | GPS, compass, screen-on | Close view (R25); Park (Found it); Exit saving (Save here) |
+| Park | No active spot: cold start, after Found it, after Cancel, after "no position" | None | Saving ("I parked here") |
+| Saving | "I parked here" | GPS | Car saved (R8 auto-stop or Done); Park (Cancel, or no fix within 30 s, R12) |
+| Car saved | Saving or Exit saving ended with a spot | None | Find (R16); Exit saving ("Save this exit") |
+| Find | Active spot and R1 | GPS, compass, screen-on | Close view (R25); Park (Found it); Exit saving ("Save this exit") |
 | Close view | R25 | GPS, compass, screen-on | Find (R25); Park (Found it) |
-| Exit saving | Save here (R13) | GPS | Car saved, with the result line |
+| Exit saving | "Save this exit" (R13) | GPS | Car saved, with the result line |
 
 Find has sub-states that change only the centre of the screen:
 
@@ -102,19 +104,19 @@ Opening History, Settings, Tips or About from Find or Close view counts as leavi
 
 Portrait, 360–430 px wide, all spacing with `gap` [AI idea; BP 2.1; LESSONS 16].
 
-- **Park:** menu top-left. Park here is a circle min(70 vw, 320 px) wide, label 28 px bold. Below it `park.line`, and on first use `park.firstUse`. An outcome banner (R12) sits above the button.
+- **Park:** menu top-left. "I parked here" is a circle min(70 vw, 320 px) wide, label 28 px bold. Below it `park.line`, and on first use `park.firstUse`. An outcome banner (R12) sits above the button.
   - `[rev 3]` The button is min(66 vw, 300 px), raised: a radial gradient from `--accent-hi` (top) through `--accent` to `--accent-lo` (edge), a 10 px `--accent-soft` halo, a soft drop shadow, and a parking sign (white rounded square, P in `--accent-lo`) above the label. A thin accent ring around it breathes slowly (2.8 s), still with reduced motion. Pressing scales it to 97 %. The label sits on the darker lower half (4.5:1 or better).
   - `[rev 2]` Park is a flex column like the other states, spaced with `gap`, and it scrolls when needed; no absolute positioning.
   - The button's centre at 58% of the height (thumb reach) is a target at normal text size, not a fixed position. Nothing overlaps or is cut off at 200% text or with the test panel open.
 - **Saving:** title; status line (24 px, tabular numbers; `[rev 3]` `saving.improving` above 10 m, `saving.holding` at 10 m or better until saving stops); ring area min(64 vw, 280 px); hint line; meter chips; **Done** (primary, full width, 64 px) and Cancel (quiet) at the bottom.
   - Ring: the dashed target circle sits at 25% of the ring area's radius and stands for 10 m. The accuracy ring's radius = 25% × √(best ±m ÷ 10), capped at 100% (160 m). At ≤ 10 m the ring fills with accent-soft and shows a check mark. Before the first fix the ring pulses (still, with reduced motion).
-- **Car saved:** `saved.title` (28 px); outcome banner if the spot is rough or was saved at the exit; Save here (secondary, 56 px) when R13 allows; meter chips, or countdown with `meter.ends` and Remind me; `saved.closeHint`; **Guide me back** (primary, bottom). `[rev 2]` Once a meter is set, the meter pill sits in the top bar, as on Find, and opens the meter sheet to change or clear it (R32).
+- **Car saved:** `saved.title` (28 px); outcome banner if the spot is rough or was saved at the exit; "Save this exit" (secondary, 56 px) when R13 allows; meter chips, or countdown with `meter.ends` and "Add to calendar"; `saved.closeHint`; **Guide me back** (primary, bottom). `[rev 2]` Once a meter is set, the meter pill sits in the top bar, as on Find, and opens the meter sheet to change or clear it (R32).
 - **Find**, top to bottom: menu button and meter pill (44 px tall); one banner; arrow box 60% of the width (max 280 px) with the wedge behind; walking or standing sentence (20 px); distance (72 px bold, tabular, the largest text on screen); `find.meta` (22 px); buzz hint (16 px, muted); **Found it** (primary, full width, 64 px, above the safe-area inset).
-  - `[rev 3]` While Save here is offered (R13) but the rough banner is not showing it (hidden with ×, or another banner takes the slot), a secondary **Save here** button sits above Found it.
-- `[rev 3]` **Toasts** sit 8 px above the main buttons, measured from the footer's height (Saving has two buttons; text may be 200 %). A plain notice shows next to an open Undo toast instead of replacing it. The toast area is a live region that is always in the page.
+  - `[rev 3]` While "Save this exit" is offered (R13) but the rough banner is not showing it (hidden with ×, or another banner takes the slot), a secondary **Save this exit** button sits above Found it.
+- `[rev 3]` **Toasts** sit 8 px above the main buttons, measured from the footer's height (Saving has two buttons; text may be 200 %), `[rev 4]` plus the test panel's height when it is open; on Park they sit above the test panel (G6). A plain notice shows next to an open Undo toast instead of replacing it. The toast area is a live region that is always in the page.
 - `[rev 3]` **Alarm dialog** (any route): bell, `meter.alarm.title` (28 px, warn colour), `meter.alarm.text`, **Stop** (primary, 64 px). Back and Escape stop it too.
-- **Close view:** same frame. A circular view min(80 vw, 340 px) replaces the arrow and the distance: you as a 14 px ink dot with a paper halo in the centre, a small notch at the top rim (the way the phone points), the car's combined ±m circle (accent-soft fill, 3 px accent edge) with a 12 px accent dot on the car's spot, and `close.scale` on the rim. Below: `close.text` (24 px) and `close.still`.
-  - `[rev 2]` **No heading yet** (no compass and no walking heading so far): the view is north-up and grey. The car is placed by its bearing, and `close.north` replaces the phone notch at the top rim. As soon as a heading exists, the view turns heading-up.
+- **Close view:** same frame. A circular view min(80 vw, 340 px) replaces the arrow and the distance: you as a 14 px ink dot with a paper halo in the centre, a small notch at the top rim (the way the phone points), the car's combined ±m circle (accent-soft fill, 3 px accent edge) with a 12 px accent dot on the car's spot, and `close.scale` inside the rim at the bottom (`[rev 4]` "Edge: 40 m", so it is not read as the distance). Below: `close.text` (24 px) and `close.still`.
+  - `[rev 2]` **No heading yet** (no compass and no walking heading so far): the view is north-up and grey (`[rev 4]` the car's circle too; G10). The car is placed by its bearing, and `close.north` replaces the phone notch at the top rim. As soon as a heading exists, the view turns heading-up.
   - The scale factor uses the radius of the rim as drawn, so `close.scale` is exact.
 - **Test panel** (Testing only): a strip at the bottom of every main state, at most 30% of the height, scrolling inside; Found it and Done stay above it.
 - **Arrow:** a bold arrow filled with accent, with a 2 px paper outline that separates it from the wedge; grey (muted) when frozen. **Wedge:** a sector of ±min(θ, 90°) in accent-soft, centred on the arrow. The arrow turns every animation frame from the smoothed heading (R22). No CSS easing, also with reduced motion: the turning is information, not decoration.
@@ -138,7 +140,7 @@ Portrait, 360–430 px wide, all spacing with `gap` [AI idea; BP 2.1; LESSONS 16
 
 - Colours follow the phone; Settings has System, Light, Dark, implemented as in DESIGN_SYSTEM §2.
 - Type: the system font stack (no web fonts), body 18 px, line height 1.5, tabular numbers for distance, ±m and countdown.
-- Touch targets: Park here as above; main buttons at least 56 px tall; icon buttons 48 × 48 px [BP 1.6].
+- Touch targets: "I parked here" as above; main buttons at least 56 px tall; icon buttons 48 × 48 px [BP 1.6].
 - Focus ring: 3 px accent, 2 px offset. Every control has a label (CONTENT section 10).
 - Works at 200% text size: big numbers use `clamp()` and may wrap; nothing is cut off.
 - Dropped from DESIGN_SYSTEM: reading column, text-size and serif settings, quotes, footnotes, glossary popovers [BP 0].
@@ -205,20 +207,20 @@ Every rule gets at least one automated test: a unit test with the injected clock
 | R2 | Find starts by itself (Q2 = A). Geolocation permission `granted`, or no Permissions API → GPS, compass and screen-on start at once. `prompt` → Start button with `find.start.location`. `denied` → location banner with Try again. If `DeviceOrientationEvent.requestPermission` exists and is not granted → Start button with `find.start.sensors`; the tap asks | Start; Try again |
 | R3 | Any touch on the main screen retries what is still missing (screen-on, sensor permission) and unlocks buzz, which needs a touch since the page loaded | — |
 | R4 | Distance above 20 km → `banner.far` | × hides it until Find is left; Found it |
-| R5 | A meter that ended while the app was closed shows `meter.pill.upAgo` | Meter sheet: change, or No meter; Found it |
+| R5 | A meter that ended while the app was closed shows `meter.pill.upAgo` | Meter sheet: change, or "No time limit"; Found it |
 
 ### Park and saving
 
 | ID | Rule (exact numbers) | Way past |
 |---|---|---|
-| R6 | Park here, in the same tap: ask for persistent storage if not yet granted, ask for sensor permission if that API exists, then `watchPosition` with `enableHighAccuracy: true, maximumAge: 0, timeout: 30000` [S01 §7; S16] | Location refused → banner on Park; Park here retries |
-| R7 | The first usable fix creates the active spot in IndexedDB at once; each better estimate updates it, at most once a second. `[rev 3]` While Saving, the stored spot already carries the rough mark its estimate would get (above ±30 m → weak; old fix → old), so a spot left behind by a killed app still offers Save here; the final result overwrites it (finding 5) | Cancel deletes it |
-| R8 | Saving stops at the first of: (a) **good signal held** `[rev 3]`: saving has run at least **10 s** (counted as in b), the fresh fixes in use have had ±m ≤ 10 m for at least **5 s** without a break, and the best ±m in use has not improved by 1 m or more for **3 s**. That is, the current unbroken run of fresh fixes in use with ±m ≤ 10 m has at least 2 fixes, and its first fix arrived at least 5 s ago. A fix in use above 10 m ends the run; old fixes (R10) and a fix waiting to be judged (d) do not count. (b) `[rev 3]` **45 s** after the tap once a usable fix exists (30 s without one, R12), or after you answered Chrome's location question if it asked. (c) Done. (d) **you move** `[rev 2]`: two consecutive fixes with a reported speed above 0.8 m/s; or two consecutive far fixes (each farther from the estimate than the estimate's ±m plus its own ±m), where the second reports no speed or a speed above 0.8 m/s. A far fix waits for the next fix, which decides. If the next fix is also far, reports 0.8 m/s or less, and lies within the first far fix's ±m plus its own, the position has **settled**: drop the fixes in use that are far from the first of the two, then use both. `[rev 3]` It has also settled when the next fix reports **no speed** but both far fixes have a ±m below 0.8 × the best ±m in use: a coarse network fix corrected by satellites, not a walk (your note: "saved 25 m after 2–3 s"). If the next fix is near the estimate again, the far fix was a **stray** and is dropped. (e) The page is hidden. (f) Cancel, which deletes the spot and returns to Park. During Saving or Exit saving, leaving `#/` counts as Done. Then GPS stops and Car saved shows (except after f) [unsure: 0.8 m/s, tune in the Saving check; `[rev 3]` 10 s, 5 s, 3 s and 45 s too] | Done at any time; Cancel at any time |
+| R6 | "I parked here", in the same tap: ask for persistent storage if not yet granted, ask for sensor permission if that API exists, then `watchPosition` with `enableHighAccuracy: true, maximumAge: 0, timeout: 30000` [S01 §7; S16] | Location refused → banner on Park; "I parked here" retries |
+| R7 | The first usable fix creates the active spot in IndexedDB at once; each better estimate updates it, at most once a second. `[rev 3]` While Saving, the stored spot already carries the rough mark its estimate would get (above ±30 m → weak; old fix → old), so a spot left behind by a killed app still offers "Save this exit"; the final result overwrites it (finding 5) | Cancel deletes it |
+| R8 | Saving stops at the first of: (a) **good signal held** `[rev 3]`: saving has run at least **10 s** (counted as in b), the fresh fixes in use have had ±m ≤ 10 m for at least **5 s** without a break, and the best ±m in use has not improved by 1 m or more for **3 s** (`[rev 4]` the best ±m now against the best ±m 3 s ago, so many small improvements count together; G3). That is, the current unbroken run of fresh fixes in use with ±m ≤ 10 m has at least 2 fixes, and its first fix arrived at least 5 s ago. A fix in use above 10 m ends the run; old fixes (R10) and a fix waiting to be judged (d) do not count. (b) `[rev 3]` **45 s** after the tap once a usable fix exists (30 s without one, R12), or after you answered Chrome's location question if it asked. (c) Done. (d) **you move** `[rev 2]`: two consecutive fixes with a reported speed above 0.8 m/s; or two consecutive far fixes (each farther from the estimate than the estimate's ±m plus its own ±m), where the second reports no speed or a speed above 0.8 m/s. A far fix waits for the next fix, which decides. If the next fix is also far, reports 0.8 m/s or less, and lies within the first far fix's ±m plus its own, the position has **settled**: drop the fixes in use that are far from the first of the two, then use both. `[rev 3]` It has also settled when the next fix reports **no speed** but both far fixes have a ±m below 0.8 × the best ±m in use: a coarse network fix corrected by satellites, not a walk (your note: "saved 25 m after 2–3 s"). If the next fix is near the estimate again, the far fix was a **stray** and is dropped. (e) The page is hidden. (f) Cancel, which deletes the spot and returns to Park. During Saving or Exit saving, leaving `#/` counts as Done. Then GPS stops and Car saved shows (except after f) [unsure: 0.8 m/s, tune in the Saving check; `[rev 3]` 10 s, 5 s, 3 s and 45 s too] | Done at any time; Cancel at any time |
 | R9 | Estimate by method A (default): the fix with the smallest ±m, the newest on a tie. Method B: the mean, weighted by 1/±m², of the fixes with ±m ≤ 1.5 × the best and no farther from the best fix than the best's ±m plus their own. Both show the best fix's ±m | Testing switch |
-| R10 | `[rev 3]` **Clean fixes** (finding 1): a fix without a finite position, timestamp or ±m is dropped; a ±m below 1 m (0 from mock-location tools) counts as 1 m, so a spot always passes the loader's check (R42). `[rev 2]` **Old fix:** its timestamp is more than 60 s before it arrived. Old fixes are used only while no fresh fix exists; the first fresh fix replaces them at once and is never judged as a move against them. The estimate (R9) and the move check (R8 d) always use only the fixes this rule allows. A fix still waiting to be judged is used only if saving ends for another reason while no fresh fix is in use. Fixes that showed a move are not used. One exception: when a move ends saving while no fix is in use, the first move fix is saved, rough if R11 says so (the build's Deviation 2) | — |
-| R11 | At the end the spot is **rough** if the best ±m is above 30 m or the fix used is old. Reason: `old` if old; else `moved` if (d) ended Saving within 10 s of the tap; else `weak`. Left early = yes whenever (d) ended Saving. For Exit saving, see R13 [AI idea; unsure: 30 m, 10 s] | Save here (R13) for weak and old |
-| R12 | No usable fix within 30 s (counted as in R8 b; `[rev 3]` the 45 s of R8 b need a usable fix) → nothing is saved; Park shows `park.noPosition`. Page hidden before any fix → Park shows `park.hiddenBeforeFix` | Park here again |
-| R13 | **Save here** shows on Car saved and in the Find banner while the active spot is rough with reason weak or old, and less than 30 min have passed since it was saved. The tap starts Exit saving (R6–R11, without the storage question). The result replaces the spot's position fields (lat, lon, ±m, fix time, fixes used, method, rough, reason) if it is not rough or its ±m is smaller. `[rev 2]` An **old** spot is replaced by any exit save with at least one fresh fix, whatever its ±m, because an old fix's ±m leaves out how far you drove after it. After a replacement, saved at exit = yes. The parking time, the meter and left early stay; left early keeps describing the park save. `[rev 2]` An exit save never gets reason `moved`: if it is rough after a move, its reason is `weak`. If nothing is replaced, the old spot stays (`saved.exitKept`); no fix at all → `saved.exitNoPosition`. `[rev 2]` If location is refused, go back to where you came from with `banner.location`, the old spot unchanged. Cancel during Exit saving keeps the old spot and returns to where you came from | After 30 min: Found it, then Park here at the new place |
+| R10 | `[rev 3]` **Clean fixes** (finding 1): a fix without a finite position, timestamp or ±m is dropped; `[rev 4]` so is one with a negative ±m or a time outside the calendar (G8); a ±m below 1 m (0 from mock-location tools) counts as 1 m, so a spot always passes the loader's check (R42). `[rev 2]` **Old fix:** its timestamp is more than 60 s before it arrived. Old fixes are used only while no fresh fix exists; the first fresh fix replaces them at once and is never judged as a move against them. The estimate (R9) and the move check (R8 d) always use only the fixes this rule allows. A fix still waiting to be judged is used only if saving ends for another reason while no fresh fix is in use. Fixes that showed a move are not used. One exception: when a move ends saving while no fix is in use, the first move fix is saved, rough if R11 says so (the build's Deviation 2) | — |
+| R11 | At the end the spot is **rough** if the best ±m is above 30 m or the fix used is old. Reason: `old` if old; else `moved` if (d) ended Saving within 10 s of the tap; else `weak`. Left early = yes whenever (d) ended Saving. For Exit saving, see R13 [AI idea; unsure: 30 m, 10 s] | "Save this exit" (R13) for weak and old |
+| R12 | No usable fix within 30 s (counted as in R8 b; `[rev 3]` the 45 s of R8 b need a usable fix) → nothing is saved; Park shows `park.noPosition`. Page hidden before any fix → Park shows `park.hiddenBeforeFix` | "I parked here" again |
+| R13 | **Save this exit** shows on Car saved and in the Find banner while the active spot is rough with reason weak or old, and less than 30 min have passed since it was saved. The tap starts Exit saving (R6–R11, without the storage question). The result replaces the spot's position fields (lat, lon, ±m, fix time, fixes used, method, rough, reason) if it is not rough or its ±m is smaller. `[rev 2]` An **old** spot is replaced by any exit save with at least one fresh fix, whatever its ±m, because an old fix's ±m leaves out how far you drove after it. After a replacement, saved at exit = yes. `[rev 4]` From then on every text that says where the arrow leads names the exit, not the car (`place.exit`, `close.textExit`, `a11y.*Exit`); while saving, the status has no "Saved", because nothing is stored before the end (`saving.holdingExit`, `saving.improvingExit`). The parking time, the meter and left early stay; left early keeps describing the park save. `[rev 2]` An exit save never gets reason `moved`: if it is rough after a move, its reason is `weak`. If nothing is replaced, the old spot stays (`saved.exitKept`); no fix at all → `saved.exitNoPosition`. `[rev 2]` If location is refused, go back to where you came from with `banner.location`, the old spot unchanged. Cancel during Exit saving keeps the old spot and returns to where you came from | After 30 min: Found it, then "I parked here" at the new place |
 | R14 | The 30 min count from the first save, also after an exit save that stayed rough | — |
 
 ### Car saved
@@ -232,7 +234,7 @@ Every rule gets at least one automated test: a unit test with the injected clock
 
 | ID | Rule (exact numbers) | Way past |
 |---|---|---|
-| R17 | Find runs `watchPosition` (`enableHighAccuracy: true, maximumAge: 0, timeout: 60000`; errors do not stop the watch), the orientation listener and screen-on. All stop when Find is left, on Found it, and (by the browser) when the page is hidden; all start again when Find is visible again. `[rev 2]` Opening History, Settings, Tips or About counts as leaving Find, and returning to `#/` starts everything again [S01 §6.5, S05 §6.1, S11] | — |
+| R17 | Find runs `watchPosition` (`enableHighAccuracy: true, maximumAge: 0, timeout: 60000`; errors do not stop the watch), the orientation listener and screen-on. All stop when Find is left, on Found it, and (by the browser) when the page is hidden; all start again when Find is visible again. `[rev 2]` Opening History, Settings, Tips or About counts as leaving Find, and returning to `#/` starts everything again; `[rev 4]` an app opened on one of those pages starts no sensor there (G10) [S01 §6.5, S05 §6.1, S11] | — |
 | R18 | Heading source: the compass when it works and Ignore compass is off; otherwise the walking direction. `[rev 2]` When the source switches from compass to walking, the frozen angle is cleared; a grey ring shows until the first walking heading | Testing switch |
 | R19 | **No compass** when any of these holds:<br>• neither `deviceorientationabsolute` nor a `deviceorientation` event with `absolute` true exists;<br>• alpha arrives null **before the first valid event** `[rev 2]`; later null or invalid events are ignored;<br>• no event within 3 s of the listener being attached, after any permission answer `[rev 2]`. The count restarts whenever the listener restarts, and this case clears if valid events arrive later;<br>• frozen: alpha changes less than 0.2° over 10 s while beta or gamma change more than 3°. Changes are measured as angle differences, so beta going from 179° to −179° counts as 2° `[rev 2]`;<br>• the sensor permission is denied `[rev 2]`;<br>• Ignore compass is on.<br>Once detected (other than silent), walking mode lasts for the rest of the session [S05 §6.2, S06] | Next opening checks again |
 | R20 | Walking heading: `coords.heading` when it is not null and speed is at least 0.5 m/s (or speed is null); otherwise the bearing from an earlier fix (at most 30 s old) at least 2 × the larger of both ±m away. It stays current for 5 s after its last update; after that you are standing [S01 §9.3; BP 1.2] | Walk a few steps |
@@ -243,7 +245,7 @@ Every rule gets at least one automated test: a unit test with the injected clock
 | R25 | **Close view** on when distance ≤ T, T = max(15 m, c); back to the arrow when distance > 1.3 T. View radius, fixed on entry: the smallest of 20, 30, 40, 50, 75, 100, 150, 200, 300, 500, 750, 1000 m that is at least 1.1 × (1.3 T + c); recomputed only on the next entry or when c changes by more than half. The distance at entry goes to the test panel [me; BP 1.2] | Walk away: the arrow returns |
 | R26 | **Compass care:** while you walk steadily (speed above 0.8 m/s, and the walking headings' circular SD below 15° over 5 s) with the compass as source, a difference above 30° between the true compass heading and the walking heading for 10 s → `banner.compassCare`. It goes after the difference stays at or below 20° for 5 s of steady walking [BP 1.2; synthesis card 7] | × hides it |
 | R27 | **Screen-on:** asked whenever Find becomes visible and on each touch while missing; refused → `banner.screen`. Released after 10 min with no touch and no fix farther than max(10 m, 2 × its ±m) from the position at the last touch or move; `find.screenPaused` shows; the next touch asks again [BP 1.9; S11] | Touch |
-| R28 | **Banners:** one at a time, the first active one in this order: storage unavailable (`error.noStorage`, R42; shown on every main state, no ×) `[rev 2]` → location problem (refused, no geolocation, no fix after 20 s) → far (R4) → rough spot → no compass or compass ignored → compass care → screen may turn off. × hides a banner until Find is left; the location banner has no ×. `[rev 3]` Hiding the rough banner never hides Save here: see 3.2 (finding 4). The no-compass banner also goes once a walking heading exists. The buzz hint is a line under the distance, not a banner, and shows until the first touch [AI idea; BP 1.10] | × |
+| R28 | **Banners:** one at a time, the first active one in this order: storage unavailable (`error.noStorage`, R42; shown on every main state, no ×) `[rev 2]` → location problem (refused, no geolocation, no fix after 20 s) → far (R4) → rough spot → no compass or compass ignored → compass care → screen may turn off. × hides a banner until Find is left; the location banner has no ×. `[rev 3]` Hiding the rough banner never hides "Save this exit": see 3.2 (finding 4). The no-compass banner also goes once a walking heading exists. The buzz hint is a line under the distance, not a banner, and shows until the first touch [AI idea; BP 1.10] | × |
 | R29 | `[rev 2]` Waiting: with no fresh fix, `find.waiting` shows instead of the arrow, distance and Close view, and there is no buzz; still none after 20 s → `banner.noFix`. A fix is fresh for 30 s after it arrived. When Find becomes visible after at least 10 s hidden, the last fix is dropped and the 20 s count starts again; a shorter hide keeps the fix | — |
 | R30 | Rounding of distance, time, ±m and N as in 3c | — |
 
@@ -251,16 +253,16 @@ Every rule gets at least one automated test: a unit test with the injected clock
 
 | ID | Rule (exact numbers) | Way past |
 |---|---|---|
-| R31 | Found it: status found, found at = now. Guidance mode = walking if walking mode drove the arrow at any moment while guiding to this spot since it was saved, else compass; this resets when a new spot is saved, on Reset and on Import `[rev 2]`. Then: sensors and screen-on stop; Park shows `found.toast` with Undo for 10 s (Undo → active again, Find). If a reminder was made and its alarm time is still ahead, the toast adds `found.reminderStays`. Tapping Park here ends the Undo window | Undo |
+| R31 | Found it: status found, found at = now. Guidance mode = walking if walking mode drove the arrow at any moment while guiding to this spot since it was saved, else compass; this resets when a new spot is saved, on Reset and on Import `[rev 2]`. Then: sensors and screen-on stop; Park shows `found.toast` with Undo for 10 s (Undo → active again, Find). If a reminder was made and its alarm time is still ahead, the toast adds `found.reminderStays`. Tapping "I parked here" ends the Undo window | Undo |
 
 ### Meter
 
 | ID | Rule (exact numbers) | Way past |
 |---|---|---|
-| R32 | Choices: 30 min, 1 h, 2 h, Other (1 to 1440 minutes, or an end time HH:MM; a time earlier than now means tomorrow; within 24 h). `[rev 3]` An end time means the next moment the clock shows it: on the 25-hour day that may be its second occurrence; a time in the skipped hour of the 23-hour day gives the moment just after the gap, which the screen then shows (finding 9). Stored as an absolute end time. Can be set, changed or cleared on Saving, Car saved (meter chips, or the meter pill once set `[rev 2]`) and Find (meter pill) [me; BP 1.2] | No meter clears it |
+| R32 | Choices: 30 min, 1 h, 2 h, Other (1 to 1440 minutes, or an end time HH:MM; a time earlier than now means tomorrow; within 24 h). `[rev 3]` An end time means the next moment the clock shows it: on the 25-hour day that may be its second occurrence; a time in the skipped hour of the 23-hour day gives the moment just after the gap (`[rev 4]` 03:00 where 02:00 becomes 03:00, not 03:30), which the screen then shows; once that moment has passed, the time means tomorrow (finding 9, G2). Stored as an absolute end time, `[rev 4]` in whole seconds from the tap on, also before the first fix (G5). Can be set, changed or cleared on Saving, Car saved (meter chips, or the meter pill once set `[rev 2]`) and Find (meter pill) [me; BP 1.2] | "No time limit" clears it |
 | R33 | Countdown in whole minutes, rounded up: 10 min or more `meter.pill.left`; under 10 min `meter.pill.low` in warn colour; under 1 min `meter.pill.lastMinute`; at 0 `meter.pill.up`; afterwards `meter.pill.upAgo`. `[rev 3]` **Meter alarm while the page is visible**, once per meter end, in any state and on any route: at the lead time (R36) one cycle of the alarm sound with a 400-200-400 ms vibration and the notice `meter.alarm.soon` — only if the meter was seen with more than the lead time left; at 0 the **alarm dialog** (3.2), the alarm sound repeating and a 700-300-700 ms vibration each cycle, until Stop or 60 s (the dialog stays until Stop). Sound per Settings → Alarm sound (Chime, Beeps, Rising, Off; Web Audio, media volume, needs a touch since loading); vibration needs Vibration on and a touch. Reopening later shows `meter.pill.upAgo` without an alarm; a closed app is reached by R46 or the calendar file. (Replaces the 300 ms buzz and `meter.timeUp`.) Once the meter has ended, `meter.ended` replaces `meter.ends` | — |
-| R34 | **Remind me** shows while at least 3 min remain. Lead = min(lead setting, whole minutes remaining − 2). It builds the calendar file in the form set by the switch (5.9), offers it as a download named `parking-meter_HHMM.ics`, sets reminder made and the meter end it was made for, and shows `meter.remind.done` | The countdown works without it |
-| R35 | Changing or clearing the meter after Remind me shows `meter.remind.changed` (in the meter sheet, also after No meter `[rev 2]`) and clears reminder made, so Remind me can make a new file | — |
+| R34 | **Add to calendar** shows while at least 3 min remain. Lead = min(lead setting, whole minutes remaining − 2). It builds the calendar file in the form set by the switch (5.9), offers it as a download named `parking-time_HHMM.ics`, sets reminder made and the meter end it was made for, and shows `meter.remind.done` | The countdown works without it |
+| R35 | Changing or clearing the meter after "Add to calendar" shows `meter.remind.changed` (in the meter sheet, also after "No time limit" `[rev 2]`) and clears reminder made (`[rev 4]` while no such button shows, the note is `meter.remind.old`, which does not name it), so "Add to calendar" can make a new file | — |
 | R36 | Reminder lead time: 5, 10, 15 or 30 min; default 10 [me]. `[rev 3]` Also the lead of the "soon" alarm (R33) and of the closed-app alarm (R46) | Settings |
 
 ### History and data
@@ -270,9 +272,9 @@ Every rule gets at least one automated test: a unit test with the injected clock
 | R37 | History: the current spot first (no Delete; Found it ends it), then found and replaced spots, newest first. Delete in the details → Undo for 10 s | Undo |
 | R38 | Export: `back-to-car-data_YYYY-MM-DD.csv` and `back-to-car-backup_YYYY-MM-DD.json`, local date [ENGINE_PATTERNS §5]. `[rev 3]` In the CSV, an id starting with = + - @ tab or CR gets a leading apostrophe, so a spreadsheet does not run it as a formula (finding 10) | — |
 | R39 | Import: check the file (5.11), show the summary, then Replace (with a second confirm), Merge or Cancel. `[rev 3]` A file over 20 MB is not read (`import.errNotBackup`); a file that cannot be read gives `import.errDamaged` (finding 11). `[rev 2]` Replace and Merge first end any open Undo (Found it, History delete) and clear waiting toasts | Cancel |
-| R40 | Reset: a confirm dialog; deletes all spots, the active one too, and restores default settings; no undo. `[rev 2]` It first ends any open Undo and clears waiting toasts, so nothing comes back. `[rev 3]` If the reset fails, the screen follows what storage still holds, with `error.generic` (finding 3) | Cancel; Export first |
-| R41 | Persistent storage is asked in the first Park tap and by Ask again; Settings shows Yes, No or Unknown [S16] | Ask again; install the app |
-| R42 | `[rev 2]` If the database opens but a record fails the check, Recovery shows: Download raw copy, then Start again. Start again closes the app's own database connection, deletes the database and waits for the result; if another tab blocks the delete, `recovery.blocked` shows. If IndexedDB cannot be opened at all, or opening still fails after Start again, the app runs on in-memory storage for this visit and shows `error.noStorage` (R28). `[rev 3]` The same when storage refuses spot writes: a failed write is tried once more after 250 ms; if it fails again, the app keeps what is on screen and goes on in memory (finding 2). Never a loop [ENGINE_PATTERNS §2] | Download raw copy; in-memory mode |
+| R40 | Reset: a confirm dialog; deletes all spots, the active one too, and restores default settings; no undo. `[rev 2]` It first ends any open Undo and clears waiting toasts, so nothing comes back. `[rev 3]` If the reset fails, the screen follows what storage still holds, with `error.generic` (finding 3); `[rev 4]` a database that another tab keeps open counts as a failure, and the message shows at once (G7) | Cancel; Export first |
+| R41 | Persistent storage is asked in the first Park tap and by "Ask Chrome to keep my spots"; Settings shows Yes, No or Unknown [S16] | "Ask Chrome to keep my spots"; install the app |
+| R42 | `[rev 2]` If the database opens but a record fails the check, Recovery shows: "Download a copy", then "Delete all and start again". "Delete all and start again" closes the app's own database connection, deletes the database and waits for the result; if another tab blocks the delete, `recovery.blocked` shows. If IndexedDB cannot be opened at all, or opening still fails after "Delete all and start again", the app runs on in-memory storage for this visit and shows `error.noStorage` (R28). `[rev 3]` The same when storage refuses spot writes: a failed write is tried once more after 250 ms; if it fails again, the app keeps what is on screen and goes on in memory (finding 2). `[rev 4]` In in-memory mode Car saved shows `saved.keepOpen` instead of `saved.closeHint`. A missing or damaged `meta` record is written again and does not open Recovery: every spot is checked on its own, and nobody should have to delete a good spot because of a version note (G7). A newer schema version still opens Recovery. Never a loop [ENGINE_PATTERNS §2] | "Download a copy"; in-memory mode |
 
 ### Testing and platform
 
@@ -286,7 +288,7 @@ Every rule gets at least one automated test: a unit test with the injected clock
 
 | ID | Rule (exact numbers) | Way past |
 |---|---|---|
-| R46 | **Only when the build sets** `VITE_PUSH_URL` (https) and `VITE_VAPID_PUBLIC_KEY`; otherwise none of this exists and the app sends nothing anywhere. Settings → Meter shows **Alarm when the app is closed** (default off). Turning it on asks Chrome for notifications in the tap and subscribes to push; refused → `settings.pushAlarm.denied`, the switch stays off. While on, for the active spot's meter the app asks the server to send an **empty push** at end − lead (if at least 30 s ahead) and at the end; nothing if less than 1 min is left. A change of meter or lead cancels the old job and makes a new one after 1.5 s without further change; No meter, Found it, Reset and Import cancel it. The job's id and token live in the `meta` store. The service worker (`push-sw.js`) shows `push.title` with `push.soon` or `push.end` from the meter stored on the phone (`push.generic` if there is none), vibrating; the end notification stays until touched. A failure → `meter.push.failed` in the meter block; the next change tries again. **Server** (5.14): accepts only a push-service address and 1–2 times within 25 h, from the app's origin; stores the address, the times and a hash of a delete token; sends at each time with a 300 s (lead) or 900 s (end) TTL; skips a push more than 10 min late; deletes everything after the last push or on 404/410. Never receives a position, name or account [your notes 2, 3] | The calendar file; switch it off |
+| R46 | **Only when the build sets** `VITE_PUSH_URL` (https) and `VITE_VAPID_PUBLIC_KEY`; otherwise none of this exists and the app sends nothing anywhere. Settings → Parking time shows **Alarm when the app is closed** (default off). Turning it on asks Chrome for notifications in the tap and subscribes to push; refused → `settings.pushAlarm.denied`, the switch stays off. While on, for the active spot's meter the app asks the server to send an **empty push** at end − lead (if at least 30 s ahead) and at the end; nothing if less than 1 min is left. A change of meter or lead cancels the old job and makes a new one after 1.5 s without further change; "No time limit", Found it, Reset and Import cancel it. `[rev 4]` Waiting changes are sent at once when the page is hidden or closed, and before Reset deletes the job's id. A cancel that finds no connection (an underground car park) is kept and sent when the app is next opened (G1). The job's id and token live in the `meta` store. The service worker (`push-sw.js`) shows `push.title` with `push.soon` or `push.end` from the meter stored on the phone (`push.generic` if there is none), vibrating; the end notification stays until touched. A failure → `meter.push.failed` in the meter block; the next change tries again. **Server** (5.14): accepts only a push-service address and 1–2 times within 25 h, from the app's origin; stores the address, the times and a hash of a delete token; sends at each time with a 300 s (lead) or 900 s (end) TTL; skips a push more than 10 min late; deletes everything after the last push or on 404/410. Never receives a position, name or account [your notes 2, 3] | The calendar file; switch it off |
 
 ---
 
@@ -332,7 +334,7 @@ The algorithms and platform details behind the rules. Numbers live in section 4;
 
 - `[rev 2]` **Exit saving tests** (R13):
   - An old spot (±8 m, 4 min old) plus a fresh exit save of ±40 m → replaced.
-  - A weak spot of ±60 m plus an exit save of ±45 m that ends by a move within 10 s → replaced, reason weak, and Save here stays until the 30 min are over.
+  - A weak spot of ±60 m plus an exit save of ±45 m that ends by a move within 10 s → replaced, reason weak, and "Save this exit" stays until the 30 min are over.
   - Location refused during Exit saving → `banner.location`, spot unchanged.
 
 ### 5.3 Heading from the compass [S05 §1, §3.1, Appendix A.1–A.2; synthesis 5.4]
@@ -392,7 +394,7 @@ The algorithms and platform details behind the rules. Numbers live in section 4;
 
 - First touch: `navigator.userActivation.hasBeenActive` decides whether the buzz hint shows; without that API the hint shows until the first `pointerdown`.
 - Screen-on: `navigator.wakeLock.request('screen')`; listen for `release`; ask again on `visibilitychange` to visible while Find shows, and on a touch while missing (R27).
-- Persistent storage: `navigator.storage.persist()` inside the Park tap and Ask again; `persisted()` for Settings (R41).
+- Persistent storage: `navigator.storage.persist()` inside the Park tap and "Ask Chrome to keep my spots"; `persisted()` for Settings (R41).
 - `[rev 2]` **Sensor permission** (only if `DeviceOrientationEvent.requestPermission` exists): the answer goes back to the engine.
   - Granted → attach the listener; R19's 3 s count starts then.
   - Denied → No compass (reason `none`).
@@ -401,7 +403,7 @@ The algorithms and platform details behind the rules. Numbers live in section 4;
 
 ### 5.8 Banners and outcome lines
 
-- One Banner component: text by key, optional action button (Try again, Save here), optional × (R28).
+- One Banner component: text by key, optional action button (Try again, "Save this exit"), optional × (R28).
 - After saving, Car saved shows the outcome as a banner: `saved.weak`, `saved.old`, `saved.moved`, `saved.exitUpdated`, `saved.exitKept` or `saved.exitNoPosition`. `[rev 2]` If location was refused during Exit saving, it shows `banner.location` instead.
 - `[rev 2]` In in-memory mode (R42), `error.noStorage` is the first banner on every main state.
 - `[rev 2]` **Storage writes:** a failed write shows `error.generic`, and the screen goes back to what is stored. Nothing on screen claims a change whose save failed; for example, a History delete removes the row only after the delete succeeds.
@@ -413,7 +415,7 @@ The algorithms and platform details behind the rules. Numbers live in section 4;
 - The file: UTF-8, CRLF line ends, lines folded at 75 octets, UTC times ending in Z. UID = `<UTC timestamp>-<6 random base-36 characters>@back-to-car`; DTSTAMP = now; SUMMARY and DESCRIPTION from CONTENT section 8; a VALARM with ACTION:DISPLAY, DESCRIPTION and TRIGGER. **No location or coordinates in the file**, because calendars may sync to the cloud [AI idea].
 - **Form B** (default): DTSTART = meter end, DTEND = end + 15 min, `TRIGGER:-PT{lead}M` (`PT0M` when the lead is 0). **Form A**: DTSTART = now, DTEND = meter end, `TRIGGER;RELATED=END:-PT{lead}M`.
 - Hand-off: a Blob of type `text/calendar;charset=utf-8`, downloaded through a link with the file name; Chrome offers Open, and the calendar app imports it [unsure: synthesis gap 10, settled by the Meter reminder check].
-- Example, form B, made at 13:30 for a meter ending at 15:30 in Slovenia (14:30 UTC), lead 10 min (checked: 442 bytes, longest line 70 octets, CRLF only):
+- Example, form B, made at 13:30 for a meter ending at 15:30 in Slovenia (14:30 UTC), lead 10 min (checked: 440 bytes, longest line 70 octets, CRLF only):
 
   ```
   BEGIN:VCALENDAR
@@ -425,11 +427,11 @@ The algorithms and platform details behind the rules. Numbers live in section 4;
   DTSTAMP:20261212T123000Z
   DTSTART:20261212T143000Z
   DTEND:20261212T144500Z
-  SUMMARY:Parking meter ends
+  SUMMARY:Parking time ends
   DESCRIPTION:Made by Back to Car. Delete this event if you leave early.
   BEGIN:VALARM
   ACTION:DISPLAY
-  DESCRIPTION:Parking meter ends in 10 min
+  DESCRIPTION:Parking time ends in 10 min
   TRIGGER:-PT10M
   END:VALARM
   END:VEVENT
@@ -440,8 +442,9 @@ The algorithms and platform details behind the rules. Numbers live in section 4;
 
 ### 5.10 History
 
-- Rows: date, time saved and time found, parked duration, ±m, marks (rough, saved at exit, walking direction, left early, replaced).
-- Details: every field (CONTENT section 3); the position with 5 decimals, as selectable text, so it can be copied into a maps app by hand.
+- Rows: date, time saved and time found, parked duration, ±m, marks (`history.mark.*`: approximate, saved at exit, without compass, moved while saving, replaced by a newer spot).
+- `[rev 4]` A car found on another day: both dates (`history.rowNextDay`).
+- Details: every field (CONTENT section 3), `[rev 4]` but Fixes used and Method only with the test panel on (they are test values; the CSV always has them); the position with 5 decimals, as selectable text, so it can be copied into a maps app by hand.
 
 ### 5.11 Export, import, reset [ENGINE_PATTERNS §2, §5]
 
@@ -456,7 +459,7 @@ The algorithms and platform details behind the rules. Numbers live in section 4;
   - `[rev 2]` A missing or invalid `exportedAt` is allowed; the summary then uses `import.summaryNoDate`.
   - Any failure → nothing changes, `import.errDamaged`.
   - Test: `{"app":"back-to-car","schemaVersion":0,"spots":[{"id":"x","status":"active","savedAt":"2026-12-12T10:00:00Z","lat":46,"lon":14,"accuracyM":50,"poor":true}]}` is rejected. The same file with schemaVersion 1 imports, and the spot gets reason weak.
-- **Replace:** deletes all spots and settings and writes the backup's. **Merge:** adds spots with new ids; for a known id keeps the copy with the later `updatedAt`; settings stay. If more than one spot is active afterwards, the newest `savedAt` stays active and the others become `replaced` (`import.mergeReplacedNote`).
+- **Replace:** deletes all spots and settings and writes the backup's. **Merge** (button "Add to my data"): adds spots with new ids; for a known id keeps the copy with the later `updatedAt`; settings stay. If more than one spot is active afterwards, the newest `savedAt` stays active and the others become `replaced` (`import.mergeReplacedNote`).
 - Files are built in memory and downloaded through a link; nothing touches the network.
 
 ### 5.12 Platform [S14, S15, S11; synthesis card P; ENGINE_PATTERNS §1–2]
@@ -491,7 +494,7 @@ The algorithms and platform details behind the rules. Numbers live in section 4;
 
 ## 6. Data model
 
-IndexedDB database `back-to-car`, version 1 (schema version 1), with an upgrade step for later versions [S15; ENGINE_PATTERNS §2]. Stores: `spots` (key `id`; indexes `status`, `savedAt`), `settings` (one record, key `settings`), `meta` (one record, key `meta`: `schemaVersion`, `createdAt`; `[rev 3]` and key `push`: the closed-app alarm's `{ id, token, key }`, not exported). Schema version stays 1: older backups get the new settings' defaults. The colour choice is mirrored in localStorage (`back-to-car-colours`) only to paint the right theme before the database opens; Reset clears it [AI idea]. Times are ISO 8601 strings with the local offset, for example `2026-12-12T14:32:05+01:00`.
+IndexedDB database `back-to-car`, version 1 (schema version 1), with an upgrade step for later versions [S15; ENGINE_PATTERNS §2]. Stores: `spots` (key `id`; indexes `status`, `savedAt`), `settings` (one record, key `settings`), `meta` (one record, key `meta`: `schemaVersion`, `createdAt`; `[rev 3]` and key `push`: the closed-app alarm's `{ id, token, key }`, `[rev 4]` and key `pushCancel`: cancels still to be sent, `{ id, token }`; neither is exported). Schema version stays 1: older backups get the new settings' defaults. The colour choice is mirrored in localStorage (`back-to-car-colours`) only to paint the right theme before the database opens; Reset clears it [AI idea]. Times are ISO 8601 strings with the local offset, for example `2026-12-12T14:32:05+01:00`.
 
 **Spot**
 
@@ -508,7 +511,7 @@ IndexedDB database `back-to-car`, version 1 (schema version 1), with an upgrade 
 | `poor` | boolean | Rough spot (R11) |
 | `poorReason` | `weak` · `old` · `moved` · null | R11 |
 | `leftEarly` | boolean | Saving ended because you moved |
-| `savedAtExit` | boolean | Replaced by Save here (R13) |
+| `savedAtExit` | boolean | Replaced by "Save this exit" (R13) |
 | `exitSavedAt` | ISO · null | Time of that exit save |
 | `meterEnd` | ISO · null | Absolute end of the meter |
 | `reminderMade` | boolean | A calendar file was made for the current meter end |
@@ -577,9 +580,9 @@ Each line can be checked on its own. "Unit" = automated test with the injected c
 2. The Park tap asks for persistent storage in the same tap; killing the app right after the first fix of a save leaves an active spot that Find guides to (R6, R7, R41). Unit, Phone.
 3. `[rev 3]` Saving stops by itself after at least 10 s, when ±10 m has held for 5 s on fresh fixes in use and the best ±m has not improved for 3 s, never on old fixes or fixes waiting to be judged. It also stops at 45 s with a fix (30 s without), when you move and when the page is hidden. Every case in the Saving test table in 5.2 passes; Done and Cancel work at any moment; Cancel leaves no spot (R8, R10) `[rev 2]`. Unit.
 4. The ±m shown never drops below the best single fix's ±m, for method A and method B; the method B test vector in 5.2 passes (R9). Unit.
-5. With every fix above ±30 m the spot is rough, `saved.weak` shows, and Save here is offered for 30 min and then hidden (R11, R13, R14). Unit, Preview.
-6. Moving off within 10 s with ±45 m gives `saved.moved` and no Save here; no usable fix within 30 s saves nothing and shows `park.noPosition` (R11, R12). Unit.
-7. Save here replaces position and ±m, keeps the parking time and the meter, and marks the spot as saved at the exit. A worse exit save keeps a weak spot, but an old spot is replaced by any fresh exit save. An exit save never gets reason moved, and refused location during Exit saving shows `banner.location`. The Exit saving tests in 5.2 pass (R13) `[rev 2]`. Unit.
+5. With every fix above ±30 m the spot is rough, `saved.weak` shows, and "Save this exit" is offered for 30 min and then hidden (R11, R13, R14). Unit, Preview.
+6. Moving off within 10 s with ±45 m gives `saved.moved` and no "Save this exit"; no usable fix within 30 s saves nothing and shows `park.noPosition` (R11, R12). Unit.
+7. "Save this exit" replaces position and ±m, keeps the parking time and the meter, and marks the spot as saved at the exit. A worse exit save keeps a weak spot, but an old spot is replaced by any fresh exit save. An exit save never gets reason moved, and refused location during Exit saving shows `banner.location`. The Exit saving tests in 5.2 pass (R13) `[rev 2]`. Unit.
 8. After saving, Car saved shows with GPS, compass and screen-on off (test panel); after 2 min hidden, or a cold start, the app opens on Find; after 30 s hidden it is still on Car saved (R15, R16). Unit, Phone.
 9. The heading function passes every test vector in 5.3, including the hold-last case; distance and bearing pass the test vectors in 5.1 to 0.1 m and 0.1° (R22, R30). Unit.
 10. Back and overlays: Import → Replace my data → Cancel returns to Import backup with one history entry fewer; Menu → Settings → About → Back → Back, then Android Back leaves the app; overlays keep focus inside and close on Escape (section 2) `[rev 2]`. Preview (Playwright).
@@ -594,10 +597,10 @@ Each line can be checked on its own. "Unit" = automated test with the injected c
 19. Refused location shows one message with Try again; the app never asks again by itself in a loop [LESSONS 6] (R2, R28). Preview, Phone.
 20. GPS, compass and screen-on start on Find and start again when Find becomes visible. All stop on leaving Find, including when History, Settings, Tips or About opens, and start again on return to `#/`. Screen-on is also released after 10 min idle, and a refusal shows `banner.screen` (R17, R27) `[rev 2]`. Unit, Phone.
 21. Only one banner shows at a time, in the order of R28, including the far banner above 20 km and the no-fix banner after 20 s; × hides it until Find is left; the storage and location banners have no ×. After a hide of 10 s or more, or with a fix older than 30 s, Find shows `find.waiting` with no arrow, distance or buzz; the review's finding 4 reproduction passes (R4, R28, R29) `[rev 2]`. Unit, Preview.
-22. The meter keeps its absolute end through a reload. Other accepts 1 to 1440 minutes or an end time. "Time is up · N min ago" shows after reopening, with `meter.ended` instead of "Ends", and the end buzz happens only once. On Car saved a set meter can be changed or cleared, and changing or clearing it after Remind me shows `meter.remind.changed` (R5, R32, R33, R35) `[rev 2]`. Unit, Phone.
+22. The meter keeps its absolute end through a reload. Other accepts 1 to 1440 minutes or an end time. "Time is up · N min ago" shows after reopening, with `meter.ended` instead of "Ends", and the end buzz happens only once. On Car saved a set meter can be changed or cleared, and changing or clearing it after "Add to calendar" shows `meter.remind.changed`, or `meter.remind.old` while that button is gone (R5, R32, R33, R35) `[rev 2]`. Unit, Phone.
 23. Both calendar-file forms pass a check: CRLF only, lines of 75 octets or less, UTC times ending in Z, UID, DTSTAMP, a VALARM with ACTION, TRIGGER and DESCRIPTION, the lead time from Settings, and no location (R34, R36, 5.9). Unit.
 24. Export writes the CSV with the header in CONTENT section 8 and the JSON backup with the names in R38. Importing that JSON with Replace restores identical data, and Merge handles duplicate ids and two active spots. Reset, after its confirm, leaves no spots and default settings. Reset and Import end any open Undo, and the schemaVersion 0 file in 5.11 is rejected (R38, R39, R40, 5.11) `[rev 2]`. Unit.
-25. Data that fails the check opens Recovery, and Download raw copy works before any reset. Storage that cannot open at all, or still fails after Start again, gives in-memory mode with `error.noStorage`, never Recovery again (R42) `[rev 2]`. Unit, Preview.
+25. Data that fails the check opens Recovery, and "Download a copy" works before any reset. Storage that cannot open at all, or still fails after "Delete all and start again", gives in-memory mode with `error.noStorage`, never Recovery again (R42) `[rev 2]`. Unit, Preview.
 26. In airplane mode after one visit the app opens, saves and guides with GPS; DevTools shows no request to another site, and the CSP is in force (5.12). Phone.
 27. Chrome reports the app as installable; it opens standalone and in portrait; a new version waits for the next cold start and never reloads Find by itself (R45, 5.12). Phone.
 28. A store build has no Testing section, preview mode or Inspector, and no developer text on normal screens [LESSONS 4]. It ignores testing switches from storage or an imported backup. In a personal build, the test panel writes nothing to storage (R43, R44) `[rev 2]`. Unit.
@@ -606,6 +609,8 @@ Each line can be checked on its own. "Unit" = automated test with the injected c
 32. `[rev 3]` A build without push settings has no closed-app switch and `connect-src 'self'` only; a build with them allows exactly that origin. With the switch on, a meter schedules the lead and end pushes, a change replaces them, Found it cancels them; the service worker's texts match CONTENT 8b (R46). Unit, Build, Phone (the notification with the app closed).
 33. `[rev 3]` The server accepts only push-service addresses and 1–2 times within 25 h from the app's origin, stores no subscription keys or plain tokens, sends one empty push with a valid VAPID header per time, and keeps nothing after the last (R46). Unit; local Workers runtime.
 34. `[rev 3]` The review's findings 1–5 and 8–11 reproduce as failing tests on 1.1.0 and pass now (tests/review3.test.ts). Unit.
+35. `[rev 4]` The findings of REVIEW_AND_FIX_INSTRUCTIONS.md (G1–G3, G5, G7, G8, G10) fail as tests on 2.0.0 and pass now (tests/review4.test.ts); G6, G9 and the circle of G10 the same way in Chrome (scripts/repro-review4.mjs). Unit, Preview.
+36. `[rev 4]` No app text uses a word from the column "Not" of WORDING.md; for a spot saved at the exit no text on Find says "car" (tests/wording.test.ts). Unit.
 30. `npm run check` passes in a folder whose path has spaces; tests run through `scripts/run-tests.mjs`; the delivered zip has no `node_modules`, `dist`, a lock file from another folder or log files [LESSONS 13, 14, 17]. Unit.
 
 ---
@@ -617,12 +622,12 @@ Everything the blueprint left open, with my choice [AI idea]. Change any line an
 1. **Accent #1E7FA6** and the token table in 3.2: contrast checked in both themes; white text on accent buttons passes 4.5:1.
 2. **24-hour clock** everywhere ("14:32"), as in the blueprint's examples.
 3. **Car saved turns into Find** after a cold start or 2 min away (R16), so saving the calendar event does not jump to Find.
-4. **Save here also on Car saved**, not only in the Find banner, so a quick exit save works without restarting the app.
-5. **"Moved off early" only within 10 s** of the tap (R11); later moves count as a weak signal, so an underground walk to the exit still gets Save here.
+4. **Save this exit also on Car saved**, not only in the Find banner, so a quick exit save works without restarting the app.
+5. **"Moved off early" only within 10 s** of the tap (R11); later moves count as a weak signal, so an underground walk to the exit still gets "Save this exit".
 6. **Exit save keeps the better spot** (R13), as BLUEPRINTS card 2 suggested. `[rev 2]` An old spot is replaced by any fresh exit save, whatever its ±m.
 7. **Movement needs two consecutive fixes** (R8), so one stray fix does not end saving; **old fix = over 60 s** (R10). `[rev 2]` A far fix that settles, rather than one that keeps moving, is not a move.
 8. **Other takes 1 to 1440 minutes or an end time** for everyone, so the "Other accepts 15 minutes" Testing switch is dropped.
-9. **Remind me needs 3 min left** and shortens the lead when time is short (R34); changing the meter afterwards says the old event remains (R35).
+9. **Add to calendar needs 3 min left** and shortens the lead when time is short (R34); changing the meter afterwards says the old event remains (R35).
 10. **Calendar alarm form B by default** until the Meter reminder check decides; **no location in the file**, since calendars may sync to the cloud.
 11. **The buzz hint is a line, not a banner**, so it never hides a more important message; the far banner (not in the blueprint's order) comes right after location problems; banners can be hidden with × for the rest of the visit, except the location banner (R28).
 12. **Buzz window capped at ±45°**, wedge at ±90° (R23, R24); the meter's end buzz is 300 ms and follows the Vibration switch (R33).
@@ -685,3 +690,24 @@ All dated 2026-12-17, step 07. "Note" = your test notes (MY_PERSONAL_REMARKS); "
 | B14 | Import size limit and read errors | R39 | F11 |
 
 New CONTENT.md keys: see its revision 3 note.
+
+---
+
+## 13. Changes in revision 4
+
+All dated 2026-12-19, step 07. "G" = the findings of REVIEW_AND_FIX_INSTRUCTIONS.md, "L" = the language review. FIX_REPORT_rev4.md has the evidence.
+
+| Change | What changed | Where | From |
+|---|---|---|---|
+| C1 | Alarm changes are sent before the page goes away and before Reset; a cancel without a connection is kept for later | R46; 6 | G1 |
+| C2 | An end time in the skipped hour: 03:00, and tomorrow once that has passed | R32 | G2 |
+| C3 | Small improvements of ±m count together | R8 a | G3 |
+| C4 | Whole seconds for a parking time chosen before the first fix | R32 | G5 |
+| C5 | Toasts above the buttons also with the test panel open | 3.2 | G6 |
+| C6 | Damaged `meta` is repaired, not Recovery; a blocked reset says so | R40, R42 | G7 |
+| C7 | Negative ±m and impossible times dropped | R10 | G8 |
+| C8 | The Other dialog outside the sheet, opens empty, focus goes back | 2 | G9 |
+| C9 | Grey circle in the grey view; no sensor start on other pages | 3.2, R17 | G10 |
+| C10 | Every text reviewed; new button names; texts for the exit, for storage that does not work, for the last minute and for parking overnight | CONTENT; R13, R33, R35, R42, 5.10 | L |
+
+Button names: Park here → I parked here · Save here → Save this exit · Remind me → Add to calendar · No meter → No time limit · Start guiding → Guide me back · Merge → Add to my data · Ask again → Ask Chrome to keep my spots · Download raw copy → Download a copy · Start again → Delete all and start again. Sections 11 and 12 keep the old names, because they describe earlier versions.
